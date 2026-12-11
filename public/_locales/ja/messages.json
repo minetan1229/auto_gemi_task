@@ -1,0 +1,53 @@
+{
+  "extName": {
+    "message": "Auto Gemini Task"
+  },
+  "extDescription": {
+    "message": "外部通信なしでGeminiの確認カードを自動承認し、サイドバーの複数チャットを巡回します。"
+  },
+  "popupTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "toggleEnabled": {
+    "message": "自動承認を有効にする"
+  },
+  "togglePatrol": {
+    "message": "サイドバー巡回を有効にする"
+  },
+  "toggleFallback": {
+    "message": "単発承認フォールバックを許可"
+  },
+  "toggleFlushStuckInput": {
+    "message": "滞留入力の自動送信（任意）"
+  },
+  "blocklistLabel": {
+    "message": "除外キーワード（1行に1件）"
+  },
+  "blocklistPlaceholder": {
+    "message": "削除\nrm -rf\n本番"
+  },
+  "saveBlocklistBtn": {
+    "message": "除外リストを保存"
+  },
+  "savedNotice": {
+    "message": "保存しました"
+  },
+  "mutedFlagsLabel": {
+    "message": "ミュート中のフラグ"
+  },
+  "resetMutedBtn": {
+    "message": "ミュート解除"
+  },
+  "activeTabsLabel": {
+    "message": "稼働中の自動タブ"
+  },
+  "recentLogsTitle": {
+    "message": "最近の承認ログ"
+  },
+  "noLogsText": {
+    "message": "履歴はまだありません。"
+  },
+  "disclaimerText": {
+    "message": "非公式プロジェクトでありGoogleとは無関係です。無保証（現状有姿）で提供され、利用によるいかなる損害についても作者は一切の責任を負いません。自己責任でご利用ください。"
+  }
+}

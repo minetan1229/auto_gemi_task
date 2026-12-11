@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="popupTitle">Auto Gemini Task</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <header class="header">
+        <div class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <h1 class="title" data-i18n="popupTitle">Auto Gemini Task</h1>
+        </div>
+      </header>
+
+      <section class="card toggles">
+        <label class="toggle-row" for="toggle-enabled">
+          <span data-i18n="toggleEnabled">Enable auto-approval</span>
+          <input id="toggle-enabled" type="checkbox" />
+        </label>
+        <label class="toggle-row" for="toggle-patrol">
+          <span data-i18n="togglePatrol">Enable sidebar patrol</span>
+          <input id="toggle-patrol" type="checkbox" />
+        </label>
+        <label class="toggle-row" for="toggle-fallback">
+          <span data-i18n="toggleFallback">Allow single-step fallback</span>
+          <input id="toggle-fallback" type="checkbox" />
+        </label>
+        <label class="toggle-row" for="toggle-flush">
+          <span data-i18n="toggleFlushStuckInput">Flush stuck input (opt-in)</span>
+          <input id="toggle-flush" type="checkbox" />
+        </label>
+      </section>
+
+      <section class="card stats">
+        <div class="stat-grid">
+          <div class="stat-item">
+            <span class="stat-label" data-i18n="activeTabsLabel">Active auto tabs</span>
+            <strong id="active-tabs-count" class="stat-value">0</strong>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label" data-i18n="mutedFlagsLabel">Muted flags</span>
+            <strong id="muted-count" class="stat-value">0</strong>
+          </div>
+        </div>
+        <button id="reset-muted" class="btn btn-secondary" type="button" data-i18n="resetMutedBtn">
+          Reset muted
+        </button>
+      </section>
+
+      <section class="card blocklist">
+        <label class="field-label" for="blocklist-input" data-i18n="blocklistLabel">
+          Keyword blocklist (one per line)
+        </label>
+        <textarea
+          id="blocklist-input"
+          rows="3"
+          spellcheck="false"
+          data-i18n-placeholder="blocklistPlaceholder"
+        ></textarea>
+        <div class="blocklist-actions">
+          <button
+            id="save-blocklist"
+            class="btn btn-primary"
+            type="button"
+            data-i18n="saveBlocklistBtn"
+          >
+            Save blocklist
+          </button>
+          <span id="save-status" class="save-status" role="status" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <section class="card logs">
+        <h2 class="section-title" data-i18n="recentLogsTitle">Recent approvals</h2>
+        <ul id="log-list" class="log-list"></ul>
+      </section>
+
+      <footer id="disclaimer" class="disclaimer" data-i18n="disclaimerText"></footer>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

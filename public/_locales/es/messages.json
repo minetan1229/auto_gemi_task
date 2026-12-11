@@ -1,0 +1,53 @@
+{
+  "extName": {
+    "message": "Auto Gemini Task"
+  },
+  "extDescription": {
+    "message": "Aprobación automática sin red para tarjetas de confirmación de Gemini y patrulla de chats en la barra lateral."
+  },
+  "popupTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "toggleEnabled": {
+    "message": "Activar aprobación automática"
+  },
+  "togglePatrol": {
+    "message": "Activar patrulla lateral"
+  },
+  "toggleFallback": {
+    "message": "Permitir aprobación alternativa"
+  },
+  "toggleFlushStuckInput": {
+    "message": "Enviar entrada atascada (opcional)"
+  },
+  "blocklistLabel": {
+    "message": "Lista de palabras bloqueadas (una por línea)"
+  },
+  "blocklistPlaceholder": {
+    "message": "eliminar\nrm -rf\nproducción"
+  },
+  "saveBlocklistBtn": {
+    "message": "Guardar lista"
+  },
+  "savedNotice": {
+    "message": "Guardado"
+  },
+  "mutedFlagsLabel": {
+    "message": "Alertas silenciadas"
+  },
+  "resetMutedBtn": {
+    "message": "Restablecer"
+  },
+  "activeTabsLabel": {
+    "message": "Pestañas automáticas activas"
+  },
+  "recentLogsTitle": {
+    "message": "Aprobaciones recientes"
+  },
+  "noLogsText": {
+    "message": "Aún no hay actividad reciente."
+  },
+  "disclaimerText": {
+    "message": "Proyecto no oficial, sin afiliación con Google. Se proporciona TAL CUAL y sin garantía; el autor no asume responsabilidad alguna por daños o consecuencias. Úsalo bajo tu propio riesgo."
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "extName": {
+    "message": "Auto Gemini Task"
+  },
+  "extDescription": {
+    "message": "Zero-network auto-approval for Gemini confirmation cards and multi-chat sidebar patrol."
+  },
+  "popupTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "toggleEnabled": {
+    "message": "Enable auto-approval"
+  },
+  "togglePatrol": {
+    "message": "Enable sidebar patrol"
+  },
+  "toggleFallback": {
+    "message": "Allow single-step fallback"
+  },
+  "toggleFlushStuckInput": {
+    "message": "Flush stuck input (opt-in)"
+  },
+  "blocklistLabel": {
+    "message": "Keyword blocklist (one per line)"
+  },
+  "blocklistPlaceholder": {
+    "message": "delete\nrm -rf\nproduction"
+  },
+  "saveBlocklistBtn": {
+    "message": "Save blocklist"
+  },
+  "savedNotice": {
+    "message": "Saved"
+  },
+  "mutedFlagsLabel": {
+    "message": "Muted flags"
+  },
+  "resetMutedBtn": {
+    "message": "Reset muted"
+  },
+  "activeTabsLabel": {
+    "message": "Active auto tabs"
+  },
+  "recentLogsTitle": {
+    "message": "Recent approvals"
+  },
+  "noLogsText": {
+    "message": "No recent activity yet."
+  },
+  "disclaimerText": {
+    "message": "Unofficial project, not affiliated with Google. Provided AS IS without warranty; the author accepts zero responsibility or liability for any consequences. Use at your own risk."
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "extName": {
+    "message": "Auto Gemini Task"
+  },
+  "extDescription": {
+    "message": "Netzwerkfreie automatische Freigabe für Gemini-Bestätigungskarten und Multi-Chat-Seitenleisten-Überwachung."
+  },
+  "popupTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "toggleEnabled": {
+    "message": "Automatische Freigabe aktivieren"
+  },
+  "togglePatrol": {
+    "message": "Seitenleisten-Überwachung aktivieren"
+  },
+  "toggleFallback": {
+    "message": "Einzel-Freigabe-Fallback erlauben"
+  },
+  "toggleFlushStuckInput": {
+    "message": "Hängende Eingabe senden (optional)"
+  },
+  "blocklistLabel": {
+    "message": "Sperrwortliste (eines pro Zeile)"
+  },
+  "blocklistPlaceholder": {
+    "message": "löschen\nrm -rf\nProduktion"
+  },
+  "saveBlocklistBtn": {
+    "message": "Liste speichern"
+  },
+  "savedNotice": {
+    "message": "Gespeichert"
+  },
+  "mutedFlagsLabel": {
+    "message": "Stummgeschaltete Hinweise"
+  },
+  "resetMutedBtn": {
+    "message": "Zurücksetzen"
+  },
+  "activeTabsLabel": {
+    "message": "Aktive Auto-Tabs"
+  },
+  "recentLogsTitle": {
+    "message": "Letzte Freigaben"
+  },
+  "noLogsText": {
+    "message": "Noch keine Aktivitäten."
+  },
+  "disclaimerText": {
+    "message": "Inoffizielles Projekt ohne Verbindung zu Google. Bereitstellung WIE BESEHEN ohne Gewährleistung; der Autor übernimmt keinerlei Haftung für Schäden oder Folgen. Nutzung auf eigenes Risiko."
+  }
+}

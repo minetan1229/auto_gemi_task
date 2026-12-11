@@ -1,0 +1,53 @@
+{
+  "extName": {
+    "message": "Auto Gemini Task"
+  },
+  "extDescription": {
+    "message": "零網路連線的 Gemini 確認卡片自動核准與側邊欄多對話巡檢擴充功能。"
+  },
+  "popupTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "toggleEnabled": {
+    "message": "啟用自動核准"
+  },
+  "togglePatrol": {
+    "message": "啟用側邊欄巡檢"
+  },
+  "toggleFallback": {
+    "message": "允許單次核准備援"
+  },
+  "toggleFlushStuckInput": {
+    "message": "送出停滯輸入（選用）"
+  },
+  "blocklistLabel": {
+    "message": "關鍵字封鎖清單（每行一項）"
+  },
+  "blocklistPlaceholder": {
+    "message": "刪除\nrm -rf\n正式環境"
+  },
+  "saveBlocklistBtn": {
+    "message": "儲存封鎖清單"
+  },
+  "savedNotice": {
+    "message": "已儲存"
+  },
+  "mutedFlagsLabel": {
+    "message": "已靜音標記"
+  },
+  "resetMutedBtn": {
+    "message": "重設靜音"
+  },
+  "activeTabsLabel": {
+    "message": "作用中自動分頁"
+  },
+  "recentLogsTitle": {
+    "message": "最近核准紀錄"
+  },
+  "noLogsText": {
+    "message": "尚無最近活動。"
+  },
+  "disclaimerText": {
+    "message": "本專案為非官方擴充功能，與 Google 無任何關聯。本軟體依「現況」提供，不附帶任何擔保；作者對任何損害或後果概不負責，請自行承擔使用風險。"
+  }
+}

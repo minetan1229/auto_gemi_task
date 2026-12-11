@@ -1,0 +1,53 @@
+{
+  "extName": {
+    "message": "Auto Gemini Task"
+  },
+  "extDescription": {
+    "message": "외부 네트워크 통신 없이 Gemini 확인 카드를 자동 승인하고 사이드바 다중 채팅을 순회합니다."
+  },
+  "popupTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "toggleEnabled": {
+    "message": "자동 승인 사용"
+  },
+  "togglePatrol": {
+    "message": "사이드바 순회 사용"
+  },
+  "toggleFallback": {
+    "message": "단일 승인 폴백 허용"
+  },
+  "toggleFlushStuckInput": {
+    "message": "멈춘 입력 자동 전송(선택)"
+  },
+  "blocklistLabel": {
+    "message": "차단 키워드 목록(한 줄에 하나)"
+  },
+  "blocklistPlaceholder": {
+    "message": "삭제\nrm -rf\n운영"
+  },
+  "saveBlocklistBtn": {
+    "message": "차단 목록 저장"
+  },
+  "savedNotice": {
+    "message": "저장됨"
+  },
+  "mutedFlagsLabel": {
+    "message": "음소거된 플래그"
+  },
+  "resetMutedBtn": {
+    "message": "음소거 초기화"
+  },
+  "activeTabsLabel": {
+    "message": "활성 자동 탭"
+  },
+  "recentLogsTitle": {
+    "message": "최근 승인 기록"
+  },
+  "noLogsText": {
+    "message": "최근 활동이 없습니다."
+  },
+  "disclaimerText": {
+    "message": "비공식 프로젝트이며 Google과 무관합니다. 어떠한 보증 없이 '있는 그대로' 제공되며, 사용으로 인한 모든 결과에 대해 작성자는 일체 책임을 지지 않습니다. 본인 책임하에 사용하세요."
+  }
+}

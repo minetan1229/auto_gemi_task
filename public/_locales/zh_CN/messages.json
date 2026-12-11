@@ -1,0 +1,53 @@
+{
+  "extName": {
+    "message": "Auto Gemini Task"
+  },
+  "extDescription": {
+    "message": "零网络请求的 Gemini 确认卡片自动批准与侧边栏多会话巡检扩展。"
+  },
+  "popupTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "toggleEnabled": {
+    "message": "启用自动批准"
+  },
+  "togglePatrol": {
+    "message": "启用侧边栏巡检"
+  },
+  "toggleFallback": {
+    "message": "允许单次批准回退"
+  },
+  "toggleFlushStuckInput": {
+    "message": "发送卡住的输入（可选）"
+  },
+  "blocklistLabel": {
+    "message": "关键词屏蔽列表（每行一个）"
+  },
+  "blocklistPlaceholder": {
+    "message": "删除\nrm -rf\n生产环境"
+  },
+  "saveBlocklistBtn": {
+    "message": "保存屏蔽列表"
+  },
+  "savedNotice": {
+    "message": "已保存"
+  },
+  "mutedFlagsLabel": {
+    "message": "已静音标记"
+  },
+  "resetMutedBtn": {
+    "message": "重置静音"
+  },
+  "activeTabsLabel": {
+    "message": "活动自动标签页"
+  },
+  "recentLogsTitle": {
+    "message": "最近批准记录"
+  },
+  "noLogsText": {
+    "message": "暂无最近活动。"
+  },
+  "disclaimerText": {
+    "message": "本项目为非官方扩展，与 Google 无关。软件按“原样”提供，不附带任何保证；作者不对任何损失或后果承担任何责任，请自行承担使用风险。"
+  }
+}

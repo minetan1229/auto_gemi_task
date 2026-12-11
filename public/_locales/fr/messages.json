@@ -1,0 +1,53 @@
+{
+  "extName": {
+    "message": "Auto Gemini Task"
+  },
+  "extDescription": {
+    "message": "Approbation automatique hors ligne des cartes de confirmation Gemini et veille multi-discussions dans la barre latérale."
+  },
+  "popupTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "toggleEnabled": {
+    "message": "Activer l'approbation automatique"
+  },
+  "togglePatrol": {
+    "message": "Activer la veille latérale"
+  },
+  "toggleFallback": {
+    "message": "Autoriser le secours d'approbation"
+  },
+  "toggleFlushStuckInput": {
+    "message": "Envoyer la saisie bloquée (optionnel)"
+  },
+  "blocklistLabel": {
+    "message": "Mots-clés bloqués (un par ligne)"
+  },
+  "blocklistPlaceholder": {
+    "message": "supprimer\nrm -rf\nproduction"
+  },
+  "saveBlocklistBtn": {
+    "message": "Enregistrer la liste"
+  },
+  "savedNotice": {
+    "message": "Enregistré"
+  },
+  "mutedFlagsLabel": {
+    "message": "Alertes masquées"
+  },
+  "resetMutedBtn": {
+    "message": "Réinitialiser"
+  },
+  "activeTabsLabel": {
+    "message": "Onglets auto actifs"
+  },
+  "recentLogsTitle": {
+    "message": "Approbations récentes"
+  },
+  "noLogsText": {
+    "message": "Aucune activité récente."
+  },
+  "disclaimerText": {
+    "message": "Projet non officiel, non affilié à Google. Fourni TEL QUEL sans garantie ; l'auteur décline toute responsabilité en cas de dommage ou d'incident. Utilisation à vos propres risques."
+  }
+}
