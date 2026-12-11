@@ -7,7 +7,7 @@
 - **License**: MIT License
 
 ## Permissions (Strict Least Privilege)
-- `permissions`: `["storage", "alarms"]` (Do NOT request `"tabs"`; `host_permissions` already grants tab URL/lifecycle access strictly scoped to Gemini tabs without triggering browsing-history warnings).
+- `permissions`: `["storage", "alarms", "notifications"]` (Do NOT request `"tabs"`; `host_permissions` already grants tab URL/lifecycle access strictly scoped to Gemini tabs without triggering browsing-history warnings).
 - `host_permissions`: `["https://gemini.google.com/*"]`
 
 ## In Scope & Safety Defaults (Fail-Closed)

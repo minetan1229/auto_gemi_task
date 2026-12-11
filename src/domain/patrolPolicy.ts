@@ -23,6 +23,18 @@ export const EMPTY_SESSION_STATE: PatrolSessionState = {
 
 const GEMINI_ORIGIN = 'https://gemini.google.com';
 const CONVERSATION_PATH_RE = /^(?:\/u\/\d+)?\/(?:app|spark)\/([^/]+)(?:\/|$)/;
+const RESERVED_APP_SEGMENTS: ReadonlySet<string> = new Set([
+  'new',
+  'settings',
+  'extensions',
+  'gems',
+  'gem',
+  'saved-info',
+  'updates',
+  'faq',
+  'help',
+  'download',
+]);
 
 export interface ReconcileFlaggedParams {
   readonly state: PatrolSessionState;
@@ -36,12 +48,15 @@ export interface ReconcileFlaggedParams {
 export interface ReconcileFlaggedResult {
   readonly nextState: PatrolSessionState;
   readonly toOpen: FlaggedConversation | null;
+  readonly throttled?: boolean;
+  readonly hasMore?: boolean;
 }
 
 export interface HeartbeatSignal {
   readonly domReady: boolean;
   readonly generating: boolean;
   readonly hasCard: boolean;
+  readonly cardSkipped?: boolean;
   readonly acted: boolean;
 }
 
@@ -86,7 +101,10 @@ export function extractConversationIdFromUrl(url: string): string | null {
   }
 
   const normalized = rawId.replace(/^c_/, '');
-  return normalized.length > 0 ? normalized : null;
+  if (normalized.length === 0 || RESERVED_APP_SEGMENTS.has(normalized.toLowerCase())) {
+    return null;
+  }
+  return normalized;
 }
 
 export function computeNextMuteEntry(
@@ -134,7 +152,7 @@ export function reconcileFlaggedConversations(
   const { state, mutedFlags, convs, openConvIds, sidebarReady, now } = params;
 
   if (!sidebarReady) {
-    return { nextState: state, toOpen: null };
+    return { nextState: state, toOpen: null, throttled: false, hasMore: false };
   }
 
   const pruned = pruneSessionState(state, now);
@@ -148,15 +166,15 @@ export function reconcileFlaggedConversations(
 
   const autoTabConvIds = new Set(Object.values(pruned.autoTabs).map((tab) => tab.convId));
 
-  const candidate =
-    convs.find(
-      (conv) =>
-        !openConvIds.has(conv.convId) &&
-        !autoTabConvIds.has(conv.convId) &&
-        nextLatchedFlags[conv.convId] === undefined &&
-        pruned.recentOpened[conv.convId] === undefined &&
-        !isConversationMuted(mutedFlags, conv.convId, now),
-    ) ?? null;
+  const eligibleCandidates = convs.filter(
+    (conv) =>
+      !openConvIds.has(conv.convId) &&
+      !autoTabConvIds.has(conv.convId) &&
+      nextLatchedFlags[conv.convId] === undefined &&
+      pruned.recentOpened[conv.convId] === undefined &&
+      !isConversationMuted(mutedFlags, conv.convId, now),
+  );
+  const candidate = eligibleCandidates[0] ?? null;
 
   const intervalSatisfied =
     pruned.lastTabOpenedAt === 0 || now - pruned.lastTabOpenedAt >= TAB_OPEN_MIN_INTERVAL_MS;
@@ -168,6 +186,8 @@ export function reconcileFlaggedConversations(
         latchedFlags: nextLatchedFlags,
       },
       toOpen: null,
+      throttled: candidate !== null && !intervalSatisfied,
+      hasMore: eligibleCandidates.length > 0 && !intervalSatisfied,
     };
   }
 
@@ -188,6 +208,8 @@ export function reconcileFlaggedConversations(
       lastTabOpenedAt: now,
     },
     toOpen: candidate,
+    throttled: false,
+    hasMore: eligibleCandidates.length > 1,
   };
 }
 
@@ -210,7 +232,8 @@ export function evaluateHeartbeatTransition(
 ): HeartbeatTransitionResult {
   const domReadyAt = tab.domReadyAt ?? (signal.domReady ? now : null);
   const acted = tab.acted || signal.acted;
-  const hasActivity = signal.generating || signal.hasCard || signal.acted;
+  const hasActionableCard = signal.hasCard && !signal.cardSkipped;
+  const hasActivity = signal.generating || hasActionableCard || signal.acted;
   const lastActivityAt = hasActivity ? now : tab.lastActivityAt;
 
   let closeAt: number;
@@ -225,6 +248,7 @@ export function evaluateHeartbeatTransition(
   const isFalseFlag =
     domReadyAt !== null &&
     !acted &&
+    lastActivityAt === null &&
     !signal.hasCard &&
     !signal.generating &&
     now - domReadyAt >= DOM_READY_NO_ACTION_MS;

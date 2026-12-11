@@ -123,7 +123,7 @@ describe('serviceWorker', () => {
       convs: [{ convId: 'abc', url: 'https://gemini.google.com/app/abc', title: 'Task' }],
     });
 
-    expect(result).toEqual({ opened: false });
+    expect(result).toEqual({ opened: false, throttled: false, hasMore: false });
     expect(fakeTabs.tabs.queryGeminiTabs).not.toHaveBeenCalled();
     expect(fakeTabs.tabs.createBackgroundTab).not.toHaveBeenCalled();
   });
@@ -150,7 +150,13 @@ describe('serviceWorker', () => {
       ],
     });
 
-    expect(result).toEqual({ opened: true, tabId: 100, convId: 'fresh3' });
+    expect(result).toEqual({
+      opened: true,
+      tabId: 100,
+      convId: 'fresh3',
+      throttled: false,
+      hasMore: false,
+    });
     expect(fakeTabs.tabs.createBackgroundTab).toHaveBeenCalledTimes(1);
     expect(fakeTabs.tabs.createBackgroundTab).toHaveBeenCalledWith(
       'https://gemini.google.com/app/fresh3',
@@ -189,8 +195,14 @@ describe('serviceWorker', () => {
       controller.handleMessage(payload),
     ]);
 
-    expect(first).toEqual({ opened: true, tabId: 100, convId: 'race1' });
-    expect(second).toEqual({ opened: false });
+    expect(first).toEqual({
+      opened: true,
+      tabId: 100,
+      convId: 'race1',
+      throttled: false,
+      hasMore: false,
+    });
+    expect(second).toEqual({ opened: false, throttled: false, hasMore: false });
     expect(fakeTabs.tabs.createBackgroundTab).toHaveBeenCalledTimes(1);
   });
 

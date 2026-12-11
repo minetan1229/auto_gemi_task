@@ -45,6 +45,7 @@ export interface SidebarScanResult {
 
 export interface ScopedObserverHandle {
   disconnect(): void;
+  refresh(): void;
 }
 
 function collectTextExcluding(node: Node, excludedSelector: string): string {
@@ -314,11 +315,10 @@ function isBadgeWaitingForUser(badge: Element): boolean {
   let hasWaitingIcon = false;
   for (const icon of icons) {
     const tokens = collectElementTokens(icon);
-    if (
-      hasAnyToken(tokens, SPINNING_TOKENS) ||
-      hasAnyToken(tokens, COMPLETED_TOKENS) ||
-      hasAnyToken(tokens, MENU_ICON_TOKENS)
-    ) {
+    if (hasAnyToken(tokens, SPINNING_TOKENS) || hasAnyToken(tokens, COMPLETED_TOKENS)) {
+      return false;
+    }
+    if (hasAnyToken(tokens, MENU_ICON_TOKENS)) {
       continue;
     }
     hasWaitingIcon = true;
@@ -385,7 +385,8 @@ export function createScopedObserver(
   const ObserverCtor = doc.defaultView?.MutationObserver ?? globalThis.MutationObserver;
   let disconnected = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let scopedAttached = false;
+  let attachedChatEl: Element | null = null;
+  let attachedSidebarEl: Element | null = null;
 
   const scheduleCallback = (): void => {
     if (disconnected) {
@@ -410,6 +411,7 @@ export function createScopedObserver(
     if (disconnected) {
       return;
     }
+    syncObservers();
     if (records.some((record) => !isIgnoredMutationTarget(record.target))) {
       scheduleCallback();
     }
@@ -424,41 +426,63 @@ export function createScopedObserver(
 
   let rootObserver: MutationObserver | null = null;
 
-  const tryAttachScoped = (): boolean => {
-    if (scopedAttached) {
-      return true;
+  const ensureRootObserver = (): void => {
+    if (rootObserver !== null || doc.documentElement === null || disconnected) {
+      return;
     }
-    const chatEl = doc.querySelector(CHAT_CONTAINER_SELECTOR);
-    const sidebarEl = doc.querySelector(SIDEBAR_CONTAINER_SELECTOR);
-    if (chatEl === null || sidebarEl === null) {
-      return false;
-    }
-    if (rootObserver !== null) {
-      rootObserver.disconnect();
-      rootObserver = null;
-    }
-    scopedObserver.observe(chatEl, scopedOptions);
-    if (sidebarEl !== chatEl) {
-      scopedObserver.observe(sidebarEl, scopedOptions);
-    }
-    scopedAttached = true;
-    return true;
-  };
-
-  if (!tryAttachScoped() && doc.documentElement !== null) {
     rootObserver = new ObserverCtor((records) => {
       if (disconnected) {
         return;
       }
-      tryAttachScoped();
+      syncObservers();
       if (records.some((record) => !isIgnoredMutationTarget(record.target))) {
         scheduleCallback();
       }
     });
     rootObserver.observe(doc.documentElement, { childList: true, subtree: true });
-  }
+  };
+
+  const syncObservers = (): void => {
+    if (disconnected) {
+      return;
+    }
+    const chatEl = doc.querySelector(CHAT_CONTAINER_SELECTOR);
+    const sidebarEl = doc.querySelector(SIDEBAR_CONTAINER_SELECTOR);
+
+    const chatDetached = attachedChatEl !== null && !attachedChatEl.isConnected;
+    const sidebarDetached = attachedSidebarEl !== null && !attachedSidebarEl.isConnected;
+    const chatChanged = chatDetached || (chatEl !== null && chatEl !== attachedChatEl);
+    const sidebarChanged =
+      sidebarDetached || (sidebarEl !== null && sidebarEl !== attachedSidebarEl);
+
+    if (chatChanged || sidebarChanged) {
+      scopedObserver.disconnect();
+      attachedChatEl = chatEl;
+      attachedSidebarEl = sidebarEl;
+      if (attachedChatEl !== null) {
+        scopedObserver.observe(attachedChatEl, scopedOptions);
+      }
+      if (attachedSidebarEl !== null && attachedSidebarEl !== attachedChatEl) {
+        scopedObserver.observe(attachedSidebarEl, scopedOptions);
+      }
+    }
+
+    if (attachedChatEl !== null && attachedSidebarEl !== null) {
+      if (rootObserver !== null) {
+        rootObserver.disconnect();
+        rootObserver = null;
+      }
+    } else {
+      ensureRootObserver();
+    }
+  };
+
+  syncObservers();
 
   return {
+    refresh(): void {
+      syncObservers();
+    },
     disconnect(): void {
       disconnected = true;
       if (timer !== null) {
@@ -469,6 +493,8 @@ export function createScopedObserver(
         rootObserver.disconnect();
         rootObserver = null;
       }
+      attachedChatEl = null;
+      attachedSidebarEl = null;
       scopedObserver.disconnect();
     },
   };

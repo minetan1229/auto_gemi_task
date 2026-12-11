@@ -1,10 +1,12 @@
 import { createIdempotentClicker } from '../adapters/domClicker';
 import {
+  type ScopedObserverHandle,
   createScopedObserver,
   scanConfirmationCards,
   scanSidebarFlaggedConvs,
 } from '../adapters/domScanner';
 import { createGeneratingTracker, isChatDomReady } from '../adapters/heartbeat';
+import { sanitizeSettings } from '../adapters/storageAdapter';
 import { tryFlushStuckInput } from '../adapters/stuckInputFlusher';
 import { matchApprovalButton } from '../domain/approvalMatcher';
 import { getOrderedLocaleRuleSets, resolveLocaleFromLang } from '../domain/locales/index';
@@ -34,6 +36,17 @@ export interface ContentRuntimeController {
   updateSettings(next: ExtensionSettings): void;
 }
 
+interface CardScanOutcome {
+  readonly hasCard: boolean;
+  readonly cardSkipped: boolean;
+}
+
+interface FlaggedConvsResponse {
+  readonly opened?: boolean;
+  readonly throttled?: boolean;
+  readonly hasMore?: boolean;
+}
+
 const DEFAULT_SIDEBAR_THROTTLE_MS = 1_500;
 const DEFAULT_TICK_INTERVAL_MS = 1_500;
 
@@ -47,10 +60,13 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
   const sidebarThrottleMs = deps.sidebarThrottleMs ?? DEFAULT_SIDEBAR_THROTTLE_MS;
   const tickIntervalMs = deps.tickIntervalMs ?? DEFAULT_TICK_INTERVAL_MS;
 
-  const clicker = createIdempotentClicker({ now });
+  let settings: ExtensionSettings = DEFAULT_SETTINGS;
+  const clicker = createIdempotentClicker({
+    now,
+    canClick: () => settings.enabled,
+  });
   const generatingTracker = createGeneratingTracker(1_200, now);
 
-  let settings: ExtensionSettings = DEFAULT_SETTINGS;
   let isAutoTab = false;
   let autoConvId: string | null = null;
   let lastHref = deps.win.location.href;
@@ -60,7 +76,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
   let lastSidebarScanAt = 0;
   let lastFlagSignature: string | null = null;
   let actedSinceLastHeartbeat = false;
-  let observer: { disconnect(): void } | null = null;
+  let observer: ScopedObserverHandle | null = null;
   let tickTimer: ReturnType<typeof setInterval> | null = null;
   let running = false;
 
@@ -84,12 +100,6 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
   }
 
   function resolvePreferredLocale(): SupportedLocale | undefined {
-    if (settings.uiLocale !== 'auto') {
-      const fromSetting = resolveLocaleFromLang(settings.uiLocale.replace('_', '-'));
-      if (fromSetting) {
-        return fromSetting;
-      }
-    }
     return resolveLocaleFromLang(deps.doc.documentElement.lang);
   }
 
@@ -102,6 +112,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
       actedSinceLastHeartbeat = false;
       generatingTracker.reset();
       clicker.cancelAll();
+      observer?.refresh();
       emitDebug('ROUTE_CHANGE', `conv=${currentConvId()}`);
     }
   }
@@ -110,14 +121,18 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     return extractConversationIdFromUrl(deps.win.location.href) ?? autoConvId ?? 'unknown';
   }
 
-  async function processConfirmationCards(): Promise<boolean> {
+  async function processConfirmationCards(): Promise<CardScanOutcome> {
     const scannedCards = scanConfirmationCards(deps.doc, deps.win);
-    if (!settings.enabled || scannedCards.length === 0) {
-      return scannedCards.length > 0;
+    if (scannedCards.length === 0) {
+      return { hasCard: false, cardSkipped: false };
+    }
+    if (!settings.enabled) {
+      return { hasCard: true, cardSkipped: true };
     }
 
     const preferredLocale = resolvePreferredLocale();
     const ruleSets = getOrderedLocaleRuleSets(preferredLocale);
+    let anyMatched = false;
 
     for (const scanned of scannedCards) {
       const decision = matchApprovalButton(scanned.containerText, scanned.candidates, ruleSets, {
@@ -129,6 +144,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
         emitDebug('CARD_SKIP', `conv=${currentConvId()} reason=${decision.reason}`);
         continue;
       }
+      anyMatched = true;
       const targetButton = scanned.elementMap.get(decision.candidateId);
       if (!targetButton) {
         continue;
@@ -158,7 +174,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
       }
     }
 
-    return true;
+    return { hasCard: true, cardSkipped: !anyMatched };
   }
 
   async function processStuckInputFlush(generating: boolean): Promise<void> {
@@ -179,6 +195,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
       now: now(),
     });
     if (flushed) {
+      lastAutoApproveClickAt = null;
       actedSinceLastHeartbeat = true;
       emitDebug('FLUSH_INPUT', `conv=${currentConvId()}`);
       await deps.sendMessage({
@@ -212,14 +229,20 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     }
     lastFlagSignature = signature;
     emitDebug('PATROL_DELTA', `ready=${scanned.sidebarReady} flagged=${scanned.convs.length}`);
-    await deps.sendMessage({
+    const response = (await deps.sendMessage({
       type: 'FLAGGED_CONVS',
       convs: scanned.convs,
       sidebarReady: scanned.sidebarReady,
-    });
+    })) as FlaggedConvsResponse | undefined;
+    if (response?.throttled || response?.hasMore) {
+      lastFlagSignature = null;
+    }
   }
 
-  async function processHeartbeat(generating: boolean, hasCard: boolean): Promise<void> {
+  async function processHeartbeat(
+    generating: boolean,
+    cardOutcome: CardScanOutcome,
+  ): Promise<void> {
     if (!isAutoTab) {
       return;
     }
@@ -230,18 +253,20 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
       convId: currentConvId(),
       domReady: isChatDomReady(deps.doc),
       generating,
-      hasCard,
+      hasCard: cardOutcome.hasCard,
+      cardSkipped: cardOutcome.cardSkipped,
       acted,
     });
   }
 
   async function runCycle(): Promise<void> {
     checkRouteChange();
+    observer?.refresh();
     const generating = generatingTracker.sample(deps.doc, deps.win);
-    const hasCard = await processConfirmationCards();
+    const cardOutcome = await processConfirmationCards();
     await processStuckInputFlush(generating);
     await processSidebarPatrol();
-    await processHeartbeat(generating, hasCard);
+    await processHeartbeat(generating, cardOutcome);
   }
 
   async function start(): Promise<void> {
@@ -288,6 +313,9 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
 
   function updateSettings(next: ExtensionSettings): void {
     settings = next;
+    if (!next.enabled) {
+      clicker.cancelAll();
+    }
   }
 
   return {
@@ -305,13 +333,7 @@ function bootstrapContentScript(): void {
   const getSettings = async (): Promise<ExtensionSettings> => {
     const raw = await chrome.storage.local.get('agt_settings');
     const stored = raw.agt_settings as Partial<ExtensionSettings> | undefined;
-    return {
-      ...DEFAULT_SETTINGS,
-      ...stored,
-      blocklist: Array.isArray(stored?.blocklist)
-        ? stored.blocklist.filter((item): item is string => typeof item === 'string')
-        : DEFAULT_SETTINGS.blocklist,
-    };
+    return sanitizeSettings(stored);
   };
 
   const runtime = createContentRuntime({
@@ -326,13 +348,7 @@ function bootstrapContentScript(): void {
       return;
     }
     const next = changes.agt_settings.newValue as Partial<ExtensionSettings> | undefined;
-    runtime.updateSettings({
-      ...DEFAULT_SETTINGS,
-      ...next,
-      blocklist: Array.isArray(next?.blocklist)
-        ? next.blocklist.filter((item): item is string => typeof item === 'string')
-        : DEFAULT_SETTINGS.blocklist,
-    });
+    runtime.updateSettings(sanitizeSettings(next));
   });
 
   void runtime.start();

@@ -32,8 +32,8 @@ Zero-network Chrome Manifest V3 extension for fail-closed, multi-language Gemini
 - **Configurable Keyword Blocklist**: Skip auto-approval whenever confirmation card headers or bodies match user-defined keywords (NFKC and zero-width normalized).
 - **Event-Driven Multi-Chat Sidebar Patrol**: Watches the Gemini sidebar for flagged conversations, reports `FLAGGED_CONVS` to the service worker only when the flag set changes, opens flagged chats in background tabs (`active: false`, `autoDiscardable: false`), applies graduated mute backoff (`5m -> 30m -> 24h`) for false flags, and sweeps idle or orphaned tabs via `chrome.alarms` (30s) and `chrome.runtime.onStartup`.
 - **Opt-In Stuck Input Flusher (Default OFF)**: Optionally submits a stalled approval prompt only inside auto-opened hidden tabs with zero user focus or typing history.
-- **Strict Least-Privilege & Zero Network**: Requests only `storage`, `alarms`, and `https://gemini.google.com/*` host permissions—no `"tabs"` permission, no external network calls, no third-party APIs, and no floating page overlays.
-- **Privacy-Preserving Action Popup & Log**: Manage master, patrol, fallback-allow, and stuck-input toggles, edit the keyword blocklist, reset muted flags, and inspect a 50-entry ring-buffer log storing only `{ ts, convId, actionType, ok }` (never plaintext card bodies).
+- **Strict Least-Privilege & Zero Network**: Requests only `storage`, `alarms`, `notifications`, and `https://gemini.google.com/*` host permissions—no `"tabs"` permission, no external network calls, no third-party APIs, and no floating page overlays.
+- **Privacy-Preserving Action Popup, Notifications & Debug Log**: Switch the popup and notification language on the fly across 8 locales, toggle desktop approval notifications, manage master/patrol/fallback-allow/stuck-input controls, edit the keyword blocklist, reset muted flags, collapse/expand the 50-entry approval log (`{ ts, convId, actionType, ok }` only), and optionally enable the 100-entry Debug Log Viewer.
 
 ## Supported Languages
 

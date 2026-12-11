@@ -18,6 +18,7 @@ export interface PopupDeps {
   readonly sendMessage: (msg: RuntimeMessage) => Promise<unknown>;
   readonly saveSettings: (partial: Partial<ExtensionSettings>) => Promise<void>;
   readonly loadLocaleMessages?: (locale: UiLocale) => Promise<LocaleMessagesMap | null>;
+  readonly getUiLanguage?: () => string;
 }
 
 export interface PopupHandle {
@@ -169,9 +170,10 @@ function toLocalePreference(value: string): UiLocalePreference {
 }
 
 export async function initPopup(deps: PopupDeps): Promise<PopupHandle> {
-  const { doc, getMessage, sendMessage, saveSettings, loadLocaleMessages } = deps;
+  const { doc, getMessage, sendMessage, saveSettings, loadLocaleMessages, getUiLanguage } = deps;
   let overrideMessages: LocaleMessagesMap | null = null;
   let loadedLocale: UiLocalePreference = 'auto';
+  let blocklistDirty = false;
 
   const translate = (key: string): string => {
     const overridden = overrideMessages?.[key]?.message;
@@ -188,7 +190,13 @@ export async function initPopup(deps: PopupDeps): Promise<PopupHandle> {
     } else {
       overrideMessages = await loadLocaleMessages(pref);
     }
-    doc.documentElement.lang = pref === 'auto' ? 'en' : pref.replace('_', '-');
+    const browserLang = getUiLanguage?.().trim();
+    doc.documentElement.lang =
+      pref === 'auto'
+        ? browserLang && browserLang.length > 0
+          ? browserLang
+          : 'en'
+        : pref.replace('_', '-');
     hydrateI18n(doc, translate);
   };
 
@@ -245,7 +253,7 @@ export async function initPopup(deps: PopupDeps): Promise<PopupHandle> {
     if (debugPanelEl) {
       debugPanelEl.hidden = !state.settings.debugMode;
     }
-    if (blocklistEl) {
+    if (blocklistEl && !blocklistDirty) {
       blocklistEl.value = state.settings.blocklist.join('\n');
     }
     if (mutedCountEl) {
@@ -260,6 +268,13 @@ export async function initPopup(deps: PopupDeps): Promise<PopupHandle> {
     renderLogs(doc, logListEl, state.logs, translate('noLogsText'));
     renderDebugLogs(doc, debugLogListEl, state.debugLogs, translate('noDebugLogsText'));
   };
+
+  blocklistEl?.addEventListener('input', () => {
+    blocklistDirty = true;
+    if (saveStatusEl) {
+      saveStatusEl.textContent = '';
+    }
+  });
 
   localeSelectEl?.addEventListener('change', () => {
     const nextLocale = toLocalePreference(localeSelectEl.value);
@@ -299,6 +314,7 @@ export async function initPopup(deps: PopupDeps): Promise<PopupHandle> {
   saveBtn?.addEventListener('click', () => {
     const entries = parseBlocklist(blocklistEl?.value ?? '');
     void saveSettings({ blocklist: entries }).then(() => {
+      blocklistDirty = false;
       if (saveStatusEl) {
         saveStatusEl.textContent = translate('savedNotice');
       }
@@ -351,6 +367,7 @@ if (
         await storage.saveSettings(partial);
       },
       loadLocaleMessages: fetchExtensionLocaleMessages,
+      getUiLanguage: () => chrome.i18n.getUILanguage(),
     });
   };
   if (document.readyState === 'loading') {

@@ -13,7 +13,7 @@ const RIGHT_SINGLE_QUOTE_PATTERN = /\u2019/g;
 const WHITESPACE_PATTERN = /\s+/g;
 
 const DESTRUCTIVE_VERB_PATTERN =
-  /(?:\b(?:delete|löschen|supprimer|eliminar|sign\s+out|remove\s+all|format\s+disk)\b|削除|删除|刪除|삭제|ログアウト)/i;
+  /(?:\b(?:delete|löschen|supprimer|eliminar|sign\s+out|remove\s+all|format\s+disk|rm\s+-rf|drop\s+(?:table|database)|truncate\s+table|wipe\s+(?:disk|data|all)|erase\s+all|destroy|factory\s+reset)\b|削除|消去|破棄|初期化|删除|刪除|삭제|ログアウト|サインアウト)/i;
 
 interface NormalizedCandidate {
   readonly candidate: ButtonCandidate;
@@ -142,7 +142,10 @@ export function matchApprovalButton(
     throw new Error('At least one LocaleRuleSet is required');
   }
 
-  if (isBlocklisted(containerText, options.blocklist)) {
+  if (
+    isBlocklisted(containerText, options.blocklist) ||
+    hasDestructiveVerb(normalizeText(containerText))
+  ) {
     return { matched: false, reason: 'blocklisted' };
   }
 

@@ -148,6 +148,7 @@ export type RuntimeMessage =
       readonly domReady: boolean;
       readonly generating: boolean;
       readonly hasCard: boolean;
+      readonly cardSkipped?: boolean;
       readonly acted: boolean;
     }
   | {

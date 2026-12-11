@@ -66,10 +66,21 @@ function resolveUiLocale(value: unknown): UiLocalePreference {
   return DEFAULT_SETTINGS.uiLocale;
 }
 
-function mergeSettings(partial?: Partial<ExtensionSettings>): ExtensionSettings {
+export function sanitizeSettings(partial?: Partial<ExtensionSettings>): ExtensionSettings {
   return {
-    ...DEFAULT_SETTINGS,
-    ...(partial ?? {}),
+    enabled: typeof partial?.enabled === 'boolean' ? partial.enabled : DEFAULT_SETTINGS.enabled,
+    patrolEnabled:
+      typeof partial?.patrolEnabled === 'boolean'
+        ? partial.patrolEnabled
+        : DEFAULT_SETTINGS.patrolEnabled,
+    allowFallback:
+      typeof partial?.allowFallback === 'boolean'
+        ? partial.allowFallback
+        : DEFAULT_SETTINGS.allowFallback,
+    flushStuckInput:
+      typeof partial?.flushStuckInput === 'boolean'
+        ? partial.flushStuckInput
+        : DEFAULT_SETTINGS.flushStuckInput,
     notifyOnApprove:
       typeof partial?.notifyOnApprove === 'boolean'
         ? partial.notifyOnApprove
@@ -78,7 +89,7 @@ function mergeSettings(partial?: Partial<ExtensionSettings>): ExtensionSettings 
       typeof partial?.debugMode === 'boolean' ? partial.debugMode : DEFAULT_SETTINGS.debugMode,
     uiLocale: resolveUiLocale(partial?.uiLocale),
     blocklist: Array.isArray(partial?.blocklist)
-      ? [...partial.blocklist]
+      ? partial.blocklist.filter((item): item is string => typeof item === 'string')
       : [...DEFAULT_SETTINGS.blocklist],
   };
 }
@@ -89,23 +100,18 @@ export function createChromeStorageAdapter(storageArea?: ChromeStorageAreas): St
   async function getSettings(): Promise<ExtensionSettings> {
     const result = await resolveAreas().local.get(SETTINGS_KEY);
     const stored = result[SETTINGS_KEY] as Partial<ExtensionSettings> | undefined;
-    return mergeSettings(stored);
+    return sanitizeSettings(stored);
   }
 
   async function saveSettings(partial: Partial<ExtensionSettings>): Promise<ExtensionSettings> {
     const current = await getSettings();
-    const next: ExtensionSettings = {
+    const next = sanitizeSettings({
       ...current,
       ...partial,
-      notifyOnApprove:
-        typeof partial.notifyOnApprove === 'boolean'
-          ? partial.notifyOnApprove
-          : current.notifyOnApprove,
-      debugMode: typeof partial.debugMode === 'boolean' ? partial.debugMode : current.debugMode,
       uiLocale:
         partial.uiLocale !== undefined ? resolveUiLocale(partial.uiLocale) : current.uiLocale,
       blocklist: Array.isArray(partial.blocklist) ? [...partial.blocklist] : [...current.blocklist],
-    };
+    });
     await resolveAreas().local.set({ [SETTINGS_KEY]: next });
     return next;
   }

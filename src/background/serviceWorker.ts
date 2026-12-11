@@ -18,6 +18,8 @@ import type {
   RuntimeMessage,
   StoragePort,
   TabPort,
+  UiLocale,
+  UiLocalePreference,
 } from '../domain/types';
 
 export const SWEEP_ALARM_NAME = 'agt_sweep_auto_tabs';
@@ -27,7 +29,10 @@ export interface ServiceWorkerDeps {
   readonly storage: StoragePort;
   readonly tabs: TabPort;
   readonly now?: () => number;
-  readonly notifyApproval?: (entry: ApprovalLogEntry) => Promise<void>;
+  readonly notifyApproval?: (
+    entry: ApprovalLogEntry,
+    uiLocale?: UiLocalePreference,
+  ) => Promise<void>;
 }
 
 export interface ServiceWorkerController {
@@ -35,6 +40,29 @@ export interface ServiceWorkerController {
   sweepTabs(): Promise<void>;
   handleTabRemoved(tabId: number): Promise<void>;
   handleStartup(): Promise<void>;
+}
+
+type LocaleMessagesMap = Readonly<Record<string, { readonly message: string }>>;
+
+const localeMessageCache = new Map<UiLocale, LocaleMessagesMap>();
+
+async function loadLocaleMessagesForSw(locale: UiLocale): Promise<LocaleMessagesMap | null> {
+  const cached = localeMessageCache.get(locale);
+  if (cached) {
+    return cached;
+  }
+  try {
+    const url = chrome.runtime.getURL(`_locales/${locale}/messages.json`);
+    const response = await fetch(url);
+    if (!response.ok) {
+      return null;
+    }
+    const parsed = (await response.json()) as LocaleMessagesMap;
+    localeMessageCache.set(locale, parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceWorkerController {
@@ -132,7 +160,7 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
         return enqueue(async () => {
           const settings = await deps.storage.getSettings();
           if (!settings.enabled || !settings.patrolEnabled) {
-            return { opened: false };
+            return { opened: false, throttled: false, hasMore: false };
           }
 
           const now = getNow();
@@ -154,7 +182,7 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
             }
           }
 
-          const { nextState, toOpen } = reconcileFlaggedConversations({
+          const { nextState, toOpen, throttled, hasMore } = reconcileFlaggedConversations({
             state: session,
             mutedFlags,
             convs: message.convs,
@@ -171,10 +199,10 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
                 ts: now,
                 source: 'sw',
                 event: 'FLAGGED_CONVS',
-                detail: `count=${message.convs.length} ready=${message.sidebarReady} opened=none`,
+                detail: `count=${message.convs.length} ready=${message.sidebarReady} opened=none throttled=${Boolean(throttled)}`,
               });
             }
-            return { opened: false };
+            return { opened: false, throttled: Boolean(throttled), hasMore: Boolean(hasMore) };
           }
 
           const createdTab = await deps.tabs.createBackgroundTab(toOpen.url);
@@ -192,11 +220,17 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
               ts: now,
               source: 'sw',
               event: 'TAB_OPENED',
-              detail: `conv=${toOpen.convId} tabId=${createdTab.id}`,
+              detail: `conv=${toOpen.convId} tabId=${createdTab.id} hasMore=${Boolean(hasMore)}`,
             });
           }
 
-          return { opened: true, tabId: createdTab.id, convId: toOpen.convId };
+          return {
+            opened: true,
+            tabId: createdTab.id,
+            convId: toOpen.convId,
+            throttled: false,
+            hasMore: Boolean(hasMore),
+          };
         });
 
       case 'HEARTBEAT_STATUS':
@@ -217,6 +251,7 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
               domReady: message.domReady,
               generating: message.generating,
               hasCard: message.hasCard,
+              cardSkipped: message.cardSkipped,
               acted: message.acted,
             },
             now,
@@ -279,7 +314,7 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
           const settings = await deps.storage.getSettings();
           if (message.entry.ok && settings.notifyOnApprove && deps.notifyApproval) {
             try {
-              await deps.notifyApproval(message.entry);
+              await deps.notifyApproval(message.entry, settings.uiLocale);
               await appendSwDebug(
                 'NOTIFY_SENT',
                 `conv=${message.entry.convId} action=${message.entry.actionType}`,
@@ -354,12 +389,22 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
   };
 }
 
-async function createChromeApprovalNotification(entry: ApprovalLogEntry): Promise<void> {
+async function createChromeApprovalNotification(
+  entry: ApprovalLogEntry,
+  uiLocale: UiLocalePreference = 'auto',
+): Promise<void> {
   if (typeof chrome === 'undefined' || !chrome.notifications) {
     return;
   }
-  const title = chrome.i18n?.getMessage('notifyApprovedTitle') || 'Auto Gemini Task';
-  const bodyPrefix = chrome.i18n?.getMessage('notifyApprovedBody') || 'Auto-approved';
+  const overrideMessages = uiLocale !== 'auto' ? await loadLocaleMessagesForSw(uiLocale) : null;
+  const title =
+    overrideMessages?.notifyApprovedTitle?.message ||
+    chrome.i18n?.getMessage('notifyApprovedTitle') ||
+    'Auto Gemini Task';
+  const bodyPrefix =
+    overrideMessages?.notifyApprovedBody?.message ||
+    chrome.i18n?.getMessage('notifyApprovedBody') ||
+    'Auto-approved';
   const iconUrl = chrome.runtime.getURL('icons/icon-128.png');
   await chrome.notifications.create(`agt-${entry.ts}-${entry.convId}`, {
     type: 'basic',

@@ -3,6 +3,7 @@ export interface IdempotentClickerOptions {
   readonly retryCooldownMs?: number;
   readonly foregroundDebounceMs?: number;
   readonly now?: () => number;
+  readonly canClick?: (button: HTMLElement) => boolean;
 }
 
 export interface IdempotentClicker {
@@ -25,17 +26,41 @@ const DEFAULT_MAX_RETRIES = 5;
 const DEFAULT_RETRY_COOLDOWN_MS = 1500;
 const DEFAULT_FOREGROUND_DEBOUNCE_MS = 180;
 
+function isButtonStillClickable(button: HTMLElement): boolean {
+  if (!button.isConnected) {
+    return false;
+  }
+  if ((button as HTMLButtonElement).disabled || button.hasAttribute('disabled')) {
+    return false;
+  }
+  if (button.getAttribute('aria-disabled') === 'true') {
+    return false;
+  }
+  if (button.closest('[inert]') !== null) {
+    return false;
+  }
+  if (button.closest('gem-button.gem-button-disabled') !== null) {
+    return false;
+  }
+  return true;
+}
+
 export function createIdempotentClicker(options: IdempotentClickerOptions = {}): IdempotentClicker {
   const maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
   const retryCooldownMs = options.retryCooldownMs ?? DEFAULT_RETRY_COOLDOWN_MS;
   const foregroundDebounceMs = options.foregroundDebounceMs ?? DEFAULT_FOREGROUND_DEBOUNCE_MS;
   const now = options.now ?? (() => Date.now());
+  const canClick = options.canClick;
 
   const states = new WeakMap<HTMLElement, ClickState>();
   const pendingTasks = new Set<PendingTask>();
 
   const executeClick = (button: HTMLElement, state: ClickState, onClicked?: () => void): void => {
     state.pending = false;
+    if (!isButtonStillClickable(button) || (canClick !== undefined && !canClick(button))) {
+      states.set(button, state);
+      return;
+    }
     state.attempts += 1;
     state.lastAttemptAt = now();
     states.set(button, state);
@@ -63,6 +88,10 @@ export function createIdempotentClicker(options: IdempotentClickerOptions = {}):
 
       const currentTime = now();
       if (state.attempts > 0 && currentTime - state.lastAttemptAt < retryCooldownMs) {
+        return false;
+      }
+
+      if (!isButtonStillClickable(button) || (canClick !== undefined && !canClick(button))) {
         return false;
       }
 
