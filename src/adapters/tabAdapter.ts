@@ -1,11 +1,13 @@
-import type { TabInfo, TabPort } from '../domain/types';
+import type { TabCommandMessage, TabInfo, TabPort } from '../domain/types';
 
 const GEMINI_TAB_URL_PATTERN = 'https://gemini.google.com/*';
 
 export type ChromeTabsApi = Pick<
   typeof chrome.tabs,
   'query' | 'create' | 'update' | 'remove' | 'get'
->;
+> & {
+  readonly sendMessage?: (tabId: number, message: TabCommandMessage) => Promise<unknown>;
+};
 
 function toTabInfo(tab: chrome.tabs.Tab): TabInfo | null {
   if (typeof tab.id !== 'number') {
@@ -34,6 +36,26 @@ export function createChromeTabAdapter(tabsApi?: ChromeTabsApi): TabPort {
     return result;
   }
 
+  async function setAutoDiscardable(tabId: number, autoDiscardable: boolean): Promise<void> {
+    try {
+      await resolveApi().update(tabId, { autoDiscardable });
+    } catch {
+      void 0;
+    }
+  }
+
+  async function sendPingToTab(tabId: number): Promise<void> {
+    const api = resolveApi();
+    if (!api.sendMessage) {
+      return;
+    }
+    try {
+      await api.sendMessage(tabId, { type: 'PING_SCAN' });
+    } catch {
+      void 0;
+    }
+  }
+
   async function createBackgroundTab(url: string): Promise<TabInfo> {
     const api = resolveApi();
     const created = await api.create({ url, active: false });
@@ -41,11 +63,7 @@ export function createChromeTabAdapter(tabsApi?: ChromeTabsApi): TabPort {
     if (info === null) {
       throw new Error('Failed to create background tab: missing tab id');
     }
-    try {
-      await api.update(info.id, { autoDiscardable: false });
-    } catch {
-      void 0;
-    }
+    await setAutoDiscardable(info.id, false);
     return info;
   }
 
@@ -71,5 +89,7 @@ export function createChromeTabAdapter(tabsApi?: ChromeTabsApi): TabPort {
     createBackgroundTab,
     closeTab,
     getTab,
+    setAutoDiscardable,
+    sendPingToTab,
   };
 }

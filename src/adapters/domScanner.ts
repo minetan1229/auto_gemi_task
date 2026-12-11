@@ -392,7 +392,7 @@ export function createScopedObserver(
     if (disconnected) {
       return;
     }
-    if (throttleMs <= 0) {
+    if (throttleMs <= 0 || doc.hidden) {
       onMutation();
       return;
     }

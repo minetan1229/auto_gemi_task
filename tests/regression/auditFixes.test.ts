@@ -84,6 +84,7 @@ describe('audit regression fixes', () => {
   it('observes chat attributes even when sidebar is absent and re-attaches on SPA remount', async () => {
     vi.useFakeTimers();
     const { doc } = createDom('<chat-window><button id="b" disabled>Allow</button></chat-window>');
+    Object.defineProperty(doc, 'hidden', { value: false, configurable: true });
     const onMutation = vi.fn();
     const observer = createScopedObserver(doc, onMutation, 50);
 
@@ -423,5 +424,56 @@ describe('audit regression fixes', () => {
     expect(result2.toOpen).toBeNull();
     expect(result2.throttled).toBe(true);
     expect(result2.hasMore).toBe(true);
+  });
+
+  it('flushes observer mutations via microtask without setTimeout delay when document is hidden', async () => {
+    vi.useFakeTimers();
+    const { doc } = createDom('<chat-window><button id="b" disabled>Allow</button></chat-window>');
+    Object.defineProperty(doc, 'hidden', { value: true, configurable: true });
+    const onMutation = vi.fn();
+    const observer = createScopedObserver(doc, onMutation, 120);
+
+    const btn = doc.getElementById('b') as HTMLButtonElement;
+    btn.removeAttribute('disabled');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onMutation).toHaveBeenCalledTimes(1);
+    observer.disconnect();
+  });
+
+  it('protects open Gemini tabs from discarding and pings them during serviceWorker sweepTabs', async () => {
+    const setAutoDiscardable = vi.fn(async () => undefined);
+    const sendPingToTab = vi.fn(async () => undefined);
+    const storage: StoragePort = {
+      getSettings: async () => ({ ...DEFAULT_SETTINGS, enabled: true }),
+      saveSettings: async () => DEFAULT_SETTINGS,
+      getApprovalLogs: async () => [],
+      appendApprovalLog: async (e) => [e],
+      getDebugLogs: async () => [],
+      appendDebugLog: async (e) => [e],
+      clearDebugLogs: async () => undefined,
+      getMutedFlags: async () => ({}),
+      setMutedFlags: async () => undefined,
+      clearMutedFlags: async () => undefined,
+      getSessionState: async () => EMPTY_SESSION_STATE,
+      setSessionState: async () => undefined,
+    };
+    const tabs: TabPort = {
+      queryGeminiTabs: async () => [
+        { id: 10, url: 'https://gemini.google.com/app/main', active: false },
+        { id: 11, url: 'https://gemini.google.com/app/other', active: false },
+      ],
+      createBackgroundTab: async (url) => ({ id: 12, url, active: false }),
+      closeTab: async () => undefined,
+      getTab: async () => null,
+      setAutoDiscardable,
+      sendPingToTab,
+    };
+    const controller = createServiceWorkerController({ storage, tabs });
+    await controller.sweepTabs();
+    expect(setAutoDiscardable).toHaveBeenCalledWith(10, false);
+    expect(setAutoDiscardable).toHaveBeenCalledWith(11, false);
+    expect(sendPingToTab).toHaveBeenCalledWith(10);
+    expect(sendPingToTab).toHaveBeenCalledWith(11);
   });
 });

@@ -122,8 +122,27 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
         now,
       );
       await deps.storage.setSessionState(nextState);
-      if (closedCount > 0 || orphanCount > 0) {
-        await appendSwDebug('SWEEP', `closed=${closedCount} orphans=${orphanCount}`);
+
+      const settings = await deps.storage.getSettings();
+      let pingedCount = 0;
+      if (settings.enabled) {
+        const geminiTabs = await deps.tabs.queryGeminiTabs();
+        for (const tab of geminiTabs) {
+          if (deps.tabs.setAutoDiscardable) {
+            await deps.tabs.setAutoDiscardable(tab.id, false);
+          }
+          if (deps.tabs.sendPingToTab) {
+            await deps.tabs.sendPingToTab(tab.id);
+            pingedCount++;
+          }
+        }
+      }
+
+      if (closedCount > 0 || orphanCount > 0 || pingedCount > 0) {
+        await appendSwDebug(
+          'SWEEP',
+          `closed=${closedCount} orphans=${orphanCount} pinged=${pingedCount}`,
+        );
       }
     });
   }

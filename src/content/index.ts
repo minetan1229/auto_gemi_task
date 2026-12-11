@@ -84,6 +84,12 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     hasUserInteracted = true;
   };
 
+  const handleVisibilityChange = (): void => {
+    if (running) {
+      void runCycle();
+    }
+  };
+
   function emitDebug(event: string, detail: string): void {
     if (!settings.debugMode) {
       return;
@@ -284,6 +290,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     deps.doc.addEventListener('keydown', markUserInteraction, { capture: true, passive: true });
     deps.doc.addEventListener('input', markUserInteraction, { capture: true, passive: true });
     deps.doc.addEventListener('pointerdown', markUserInteraction, { capture: true, passive: true });
+    deps.doc.addEventListener('visibilitychange', handleVisibilityChange);
 
     observer = createScopedObserver(deps.doc, () => {
       void runCycle();
@@ -309,6 +316,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     deps.doc.removeEventListener('keydown', markUserInteraction, { capture: true });
     deps.doc.removeEventListener('input', markUserInteraction, { capture: true });
     deps.doc.removeEventListener('pointerdown', markUserInteraction, { capture: true });
+    deps.doc.removeEventListener('visibilitychange', handleVisibilityChange);
   }
 
   function updateSettings(next: ExtensionSettings): void {
@@ -349,6 +357,16 @@ function bootstrapContentScript(): void {
     }
     const next = changes.agt_settings.newValue as Partial<ExtensionSettings> | undefined;
     runtime.updateSettings(sanitizeSettings(next));
+  });
+
+  chrome.runtime.onMessage.addListener((message: unknown) => {
+    if (
+      message !== null &&
+      typeof message === 'object' &&
+      (message as { type?: unknown }).type === 'PING_SCAN'
+    ) {
+      void runtime.runCycle();
+    }
   });
 
   void runtime.start();

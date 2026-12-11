@@ -134,7 +134,13 @@ export interface TabPort {
   createBackgroundTab(url: string): Promise<TabInfo>;
   closeTab(tabId: number): Promise<void>;
   getTab(tabId: number): Promise<TabInfo | null>;
+  setAutoDiscardable?: (tabId: number, autoDiscardable: boolean) => Promise<void>;
+  sendPingToTab?: (tabId: number) => Promise<void>;
 }
+
+export type TabCommandMessage = {
+  readonly type: 'PING_SCAN';
+};
 
 export type RuntimeMessage =
   | {
