@@ -1,0 +1,80 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify tag matches package and manifest versions
+        shell: bash
+        run: |
+          PKG_VER=$(node -p "require('./package.json').version")
+          MANIFEST_VER=$(node -p "require('./public/manifest.json').version")
+          if [ "$PKG_VER" != "$MANIFEST_VER" ]; then
+            echo "Version mismatch: package.json=$PKG_VER vs manifest.json=$MANIFEST_VER" >&2
+            exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG_VER="${GITHUB_REF_NAME#v}"
+            if [ "$TAG_VER" != "$PKG_VER" ]; then
+              echo "Tag mismatch: tag=${GITHUB_REF_NAME} vs package.json=$PKG_VER" >&2
+              exit 1
+            fi
+          fi
+          echo "RELEASE_TAG=v${PKG_VER}" >> "$GITHUB_ENV"
+          echo "ZIP_FILE=auto_gemi_task-v${PKG_VER}.zip" >> "$GITHUB_ENV"
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run tests with coverage
+        run: npm run test:coverage
+
+      - name: Check locales
+        run: node tools/check-locales.mjs
+
+      - name: Build extension
+        run: node tools/build.mjs
+
+      - name: Pack extension
+        run: node tools/pack-extension.mjs
+
+      - name: Generate SHA-256 checksum
+        run: sha256sum "${ZIP_FILE}" > "${ZIP_FILE}.sha256"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" "${ZIP_FILE}" "${ZIP_FILE}.sha256" --clobber
+          else
+            gh release create "${RELEASE_TAG}" "${ZIP_FILE}" "${ZIP_FILE}.sha256" \
+              --title "auto_gemi_task ${RELEASE_TAG}" \
+              --generate-notes
+          fi
