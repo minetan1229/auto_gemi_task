@@ -1,0 +1,42 @@
+import type { LocaleRuleSet } from '../types';
+
+export const EN_LOCALE_RULES: LocaleRuleSet = {
+  locale: 'en',
+  alwaysAllowPatterns: [
+    /^always\s+allow\b/i,
+    /^allow\s+always\b/i,
+    /^always\s+approve\b/i,
+    /^always\s+trust\b/i,
+    /^always\s+accept\b/i,
+  ],
+  fallbackAllowPatterns: [
+    /^allow(?:\s+once|\s+this\s+time)?\b/i,
+    /^approve\b/i,
+    /^accept\b/i,
+    /^confirm\b/i,
+    /^continue\b/i,
+    /^proceed\b/i,
+    /^run\b/i,
+    /^yes\b/i,
+  ],
+  denyPatterns: [
+    /^don't\s+allow\b/i,
+    /^do\s+not\s+allow\b/i,
+    /^never\s+allow\b/i,
+    /^disallow\b/i,
+    /^deny\b/i,
+    /^decline\b/i,
+    /^reject\b/i,
+    /^refuse\b/i,
+    /^cancel\b/i,
+    /^block\b/i,
+    /^dismiss\b/i,
+    /^not\s+now\b/i,
+    /^skip\b/i,
+    /^stop\b/i,
+    /^abort\b/i,
+    /^close\b/i,
+    /^no(?:\s|$)/i,
+  ],
+  emptyTaskTitles: ['New chat', 'Untitled', 'New task', 'Empty chat', 'New conversation'],
+};
