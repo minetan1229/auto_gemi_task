@@ -6,23 +6,33 @@
 - **Core Purpose**: Zero-network, multi-language auto-approval for Gemini MCP / Task confirmation cards and automated multi-chat sidebar patrol (open flagged background tabs, auto-approve, auto-close on idle).
 - **License**: MIT License
 
-## Permissions (Minimal)
-- `permissions`: `["tabs", "storage"]`
+## Permissions (Strict Least Privilege)
+- `permissions`: `["storage", "alarms"]` (Do NOT request `"tabs"`; `host_permissions` already grants tab URL/lifecycle access strictly scoped to Gemini tabs without triggering browsing-history warnings).
 - `host_permissions`: `["https://gemini.google.com/*"]`
 
-## In Scope
-1. **Auto-Approval Engine**: Safe 3-stage matching on confirmation cards and non-destructive dialogs with retry control and stuck-input flushing.
-2. **Multi-Chat Sidebar Patrol**: Watch sidebar badges on normal tabs, open flagged chats in background tabs (`active: false`, `autoDiscardable: false`), auto-approve, mute false flags for 24h, and auto-close idle tabs.
+## In Scope & Safety Defaults (Fail-Closed)
+1. **Auto-Approval Engine (Fail-Closed)**:
+   - Targets dedicated Gemini confirmation cards only (`remy-confirmation-card`, `remy-confirmation-card-v2`, `spark-waiting-for-user-banner`). Generic `[role="dialog"]` fallback is disabled to prevent destructive modal misclicks.
+   - Optional user-configurable keyword blocklist (NFKC + zero-width normalized).
+   - Stuck approval input flusher is **opt-in (default OFF)** and restricted to auto-opened hidden tabs with zero user focus/input history.
+2. **Multi-Chat Sidebar Patrol**:
+   - Event-driven `FLAGGED_CONVS` reporting (emit only on flag-set change, no blind 1.5s SW polling).
+   - Opens flagged chats in background tabs (`active: false`, `autoDiscardable: false`), applies graduated mute backoff (`5m -> 30m -> 24h`) for false flags, and sweeps/closes idle or orphaned tabs via `chrome.alarms` (30s) + `chrome.runtime.onStartup`.
 3. **Multi-Language Support (8 Locales)**:
    - Extension UI (`public/_locales/`): `en`, `ja`, `zh_CN`, `zh_TW`, `ko`, `es`, `fr`, `de` (`default_locale: "en"`).
-   - Gemini DOM rule packs (`src/domain/locales/`): `en`, `ja`, `zh`, `ko`, `es`, `fr`, `de` evaluated simultaneously so mismatched browser/Gemini UI languages work seamlessly.
-4. **Action Popup & Badge**: Enable/disable toggles, fallback allow toggle, keyword blocklist, muted-flag reset, recent approval log.
-5. **Visual Assets**:
-   - Generated `assets/logo.png` (minimal geometric shield + check/spark emblem, distinct from official Google Gemini logo) and `assets/banner.png`.
-   - Derived icons `assets/icons/icon-{16,32,48,128}.png` generated via `tools/generate-icons.mjs`.
+   - Frozen `__MSG_*__` manifest keys: `extName`, `extDescription`, `popupTitle`.
+   - Gemini DOM rule packs (`src/domain/locales/`): `en`, `ja`, `zh`, `ko`, `es`, `fr`, `de`.
+4. **Action Popup & Minimal Log**:
+   - Popup output path: `popup/popup.html` (script `popup/popup.js`).
+   - Controls: master toggle, sidebar patrol toggle, fallback allow toggle, opt-in stuck-input flush toggle, keyword blocklist, muted-flag reset, recent log.
+   - Approval log in `chrome.storage.local`: ring buffer of max 50 entries storing only `{ ts, convId, actionType, ok }` (never persist plaintext card bodies).
+5. **Visual Assets & Coverage Badges**:
+   - Generated `assets/logo.png` (minimal geometric shield + check emblem, distinct from official Google Gemini logo) and `assets/banner.png`.
+   - Icons `assets/icons/icon-{16,32,48,128}.png` generated via `tools/generate-icons.mjs`.
+   - Coverage SVG badges emitted to tracked `assets/badges/badge-{statements,lines,functions,branches}.svg` (`coverage/` itself is gitignored).
 6. **English `README.md`**:
-   - Centered logo/banner header, `shields.io` + GitHub Actions (`minetan1229/auto_gemi_task`) + local SVG coverage badges (`./coverage/badge-{statements,lines,functions,branches}.svg`) + `Open in Visual Studio Code` (`https://open.vscode.dev/minetan1229/auto_gemi_task`).
-   - Sections: Features, Supported Languages, Architecture (Mermaid), Security Warning & Disclaimer, Installation, Development, Acknowledgments & License.
+   - Centered logo/banner header, `shields.io` + GitHub Actions (`minetan1229/auto_gemi_task`) + `./assets/badges/badge-*.svg` + `Open in Visual Studio Code` (`https://open.vscode.dev/minetan1229/auto_gemi_task`).
+   - Sections: Features, Supported Languages, Architecture (Mermaid), Security Warning & Disclaimer, Installation (including Chrome memory-saver exemption tip), Development, Acknowledgments & License.
 
 ## Explicit Non-Goals
 - NO external network requests, NO third-party LLM API calls (no auto-continue / S1 / S2).
@@ -30,5 +40,5 @@
 - NO floating overlay DOM injected into Gemini pages.
 
 ## Disclaimer & No-Liability Policy (Mandatory in README.md & Popup)
-- **Unofficial Project**: State clearly that `auto_gemi_task` is an unofficial, independent project and is not affiliated with, endorsed by, or sponsored by Google.
-- **No Warranty & No Liability**: State prominently in `README.md` (and concisely in the popup/settings notice) that this software is provided "AS IS" without warranty of any kind, and **the author accepts zero responsibility or liability** for any damages, unintended tool/command execution, data loss, prompt-injection side effects, or account restrictions resulting from its use. Users operate auto-approval entirely at their own risk and should restrict usage to controlled/isolated environments.
+- **Unofficial Project**: Clearly state that `auto_gemi_task` is an unofficial, independent project and is not affiliated with, endorsed by, or sponsored by Google.
+- **No Warranty & No Liability**: State prominently in `README.md` (and concisely in the popup) that this software is provided "AS IS" without warranty of any kind, and **the author accepts zero responsibility or liability** for any damages, unintended tool/command execution, data loss, prompt-injection side effects, or account restrictions resulting from its use. Users operate auto-approval entirely at their own risk in controlled/isolated environments.
