@@ -10,31 +10,49 @@
     <main class="popup">
       <header class="header">
         <div class="brand">
-          <span class="brand-dot" aria-hidden="true"></span>
-          <h1 class="title" data-i18n="popupTitle">Auto Gemini Task</h1>
+          <svg
+            class="brand-mark"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="5.5" r="2.75" class="mark-eyelet" />
+            <circle cx="12" cy="18.5" r="2.75" class="mark-eyelet" />
+            <path
+              d="M15.5 2.5C12.5 5.5 7 6.8 7 10.2C7 13.3 17 10.7 17 13.8C17 17.2 11.5 18.5 8.5 21.5"
+              class="mark-thread"
+            />
+          </svg>
+          <div class="brand-copy">
+            <h1 class="title" data-i18n="popupTitle">Auto Gemini Task</h1>
+            <span class="byline">by minetan1229</span>
+          </div>
         </div>
+        <span class="spec-tag">MV3</span>
       </header>
 
-      <section class="card toggles">
+      <section class="band toggles">
         <label class="toggle-row" for="toggle-enabled">
-          <span data-i18n="toggleEnabled">Enable auto-approval</span>
-          <input id="toggle-enabled" type="checkbox" />
+          <span class="toggle-label" data-i18n="toggleEnabled">Enable auto-approval</span>
+          <input id="toggle-enabled" class="switch-input" type="checkbox" />
         </label>
         <label class="toggle-row" for="toggle-patrol">
-          <span data-i18n="togglePatrol">Enable sidebar patrol</span>
-          <input id="toggle-patrol" type="checkbox" />
+          <span class="toggle-label" data-i18n="togglePatrol">Enable sidebar patrol</span>
+          <input id="toggle-patrol" class="switch-input" type="checkbox" />
         </label>
         <label class="toggle-row" for="toggle-fallback">
-          <span data-i18n="toggleFallback">Allow single-step fallback</span>
-          <input id="toggle-fallback" type="checkbox" />
+          <span class="toggle-label" data-i18n="toggleFallback">Allow single-step fallback</span>
+          <input id="toggle-fallback" class="switch-input" type="checkbox" />
         </label>
         <label class="toggle-row" for="toggle-flush">
-          <span data-i18n="toggleFlushStuckInput">Flush stuck input (opt-in)</span>
-          <input id="toggle-flush" type="checkbox" />
+          <span class="toggle-label" data-i18n="toggleFlushStuckInput">Flush stuck input (opt-in)</span>
+          <input id="toggle-flush" class="switch-input" type="checkbox" />
         </label>
       </section>
 
-      <section class="card stats">
+      <section class="band stats">
         <div class="stat-grid">
           <div class="stat-item">
             <span class="stat-label" data-i18n="activeTabsLabel">Active auto tabs</span>
@@ -50,7 +68,7 @@
         </button>
       </section>
 
-      <section class="card blocklist">
+      <section class="band blocklist">
         <label class="field-label" for="blocklist-input" data-i18n="blocklistLabel">
           Keyword blocklist (one per line)
         </label>
@@ -73,7 +91,7 @@
         </div>
       </section>
 
-      <section class="card logs">
+      <section class="band logs">
         <h2 class="section-title" data-i18n="recentLogsTitle">Recent approvals</h2>
         <ul id="log-list" class="log-list"></ul>
       </section>

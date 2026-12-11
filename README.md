@@ -4,15 +4,18 @@
 
 # auto_gemi_task
 
+**English** | [日本語](./README.ja.md)
+
 Zero-network Chrome Manifest V3 extension for fail-closed, multi-language Gemini confirmation auto-approval and multi-chat sidebar patrol.
 
 <img src="./assets/banner.png" alt="auto_gemi_task banner" />
 
 [![CI](https://github.com/minetan1229/auto_gemi_task/actions/workflows/ci.yml/badge.svg)](https://github.com/minetan1229/auto_gemi_task/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-![Manifest V3](https://img.shields.io/badge/Manifest-V3-4285F4.svg)
-![TypeScript Strict](https://img.shields.io/badge/TypeScript-Strict-3178C6.svg)
-![Zero Network](https://img.shields.io/badge/Network-Zero%20External%20Calls-10B981.svg)
+[![Release](https://img.shields.io/github/v/release/minetan1229/auto_gemi_task?color=B8382C)](https://github.com/minetan1229/auto_gemi_task/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-1C1B18.svg)](./LICENSE)
+![Manifest V3](https://img.shields.io/badge/Manifest-V3-5C584F.svg)
+![TypeScript Strict](https://img.shields.io/badge/TypeScript-Strict-1C1B18.svg)
+![Zero Network](https://img.shields.io/badge/Network-Zero%20External%20Calls-2B6E4F.svg)
 [![Open in Visual Studio Code](https://img.shields.io/badge/Open%20in-Visual%20Studio%20Code-007ACC?logo=visualstudiocode&logoColor=white)](https://open.vscode.dev/minetan1229/auto_gemi_task)
 
 ![Statements](./assets/badges/badge-statements.svg)
@@ -98,12 +101,15 @@ All state transitions run strictly inside the browser between content scripts, t
 
 ## Installation
 
-### Prerequisites
+### Option 1: Download Prebuilt ZIP from GitHub Releases
 
-- Node.js 20+ and npm
-- A Chromium-based browser (Google Chrome, Edge, Brave, etc.)
+1. Download the latest `auto_gemi_task-v*.zip` from [GitHub Releases](https://github.com/minetan1229/auto_gemi_task/releases).
+2. Extract the ZIP archive to a local folder.
+3. Open `chrome://extensions` in Google Chrome (or another Chromium-based browser).
+4. Enable **Developer mode** (top-right toggle).
+5. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
 
-### Build from Source
+### Option 2: Build from Source
 
 ```bash
 git clone https://github.com/minetan1229/auto_gemi_task.git
@@ -112,12 +118,7 @@ npm ci
 npm run build
 ```
 
-### Load Unpacked in Chrome
-
-1. Open `chrome://extensions` in your browser.
-2. Enable **Developer mode** (top-right toggle).
-3. Click **Load unpacked** and select the generated `dist/` directory.
-4. Pin `auto_gemi_task` to the toolbar to configure toggles, blocklist keywords, and logs.
+Then open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the generated `dist/` directory.
 
 ### Tip: Exempt `gemini.google.com` from Chrome Memory Saver
 
