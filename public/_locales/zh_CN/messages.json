@@ -49,5 +49,26 @@
   },
   "disclaimerText": {
     "message": "本项目为非官方扩展，与 Google 无关。软件按“原样”提供，不附带任何保证；作者不对任何损失或后果承担任何责任，请自行承担使用风险。"
+  },
+  "localeLabel": {
+    "message": "语言"
+  },
+  "localeAuto": {
+    "message": "自动"
+  },
+  "toggleDebugMode": {
+    "message": "调试日志模式"
+  },
+  "debugLogsTitle": {
+    "message": "调试日志"
+  },
+  "clearDebugBtn": {
+    "message": "清除"
+  },
+  "refreshDebugBtn": {
+    "message": "刷新"
+  },
+  "noDebugLogsText": {
+    "message": "暂无调试事件。"
   }
 }

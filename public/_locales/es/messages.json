@@ -49,5 +49,26 @@
   },
   "disclaimerText": {
     "message": "Proyecto no oficial, sin afiliación con Google. Se proporciona TAL CUAL y sin garantía; el autor no asume responsabilidad alguna por daños o consecuencias. Úsalo bajo tu propio riesgo."
+  },
+  "localeLabel": {
+    "message": "Idioma"
+  },
+  "localeAuto": {
+    "message": "Automático"
+  },
+  "toggleDebugMode": {
+    "message": "Modo de registro de depuración"
+  },
+  "debugLogsTitle": {
+    "message": "Registro de depuración"
+  },
+  "clearDebugBtn": {
+    "message": "Borrar"
+  },
+  "refreshDebugBtn": {
+    "message": "Actualizar"
+  },
+  "noDebugLogsText": {
+    "message": "Aún no hay eventos de depuración."
   }
 }

@@ -2,16 +2,33 @@ import { EMPTY_SESSION_STATE, MAX_APPROVAL_LOGS } from '../domain/patrolPolicy';
 import {
   type ApprovalLogEntry,
   DEFAULT_SETTINGS,
+  type DebugLogEntry,
   type ExtensionSettings,
   type MutedFlagEntry,
   type PatrolSessionState,
   type StoragePort,
+  type UiLocalePreference,
 } from '../domain/types';
 
 const SETTINGS_KEY = 'agt_settings';
 const LOGS_KEY = 'agt_logs';
+const DEBUG_LOGS_KEY = 'agt_debug_logs';
 const MUTED_FLAGS_KEY = 'agt_muted_flags';
 const SESSION_STATE_KEY = 'agt_session_state';
+const MAX_DEBUG_LOGS = 100;
+const MAX_DEBUG_DETAIL_LEN = 160;
+
+const VALID_UI_LOCALES: ReadonlySet<string> = new Set([
+  'auto',
+  'en',
+  'ja',
+  'zh_CN',
+  'zh_TW',
+  'ko',
+  'es',
+  'fr',
+  'de',
+]);
 
 export interface ChromeStorageAreas {
   readonly local: Pick<chrome.storage.StorageArea, 'get' | 'set' | 'remove'>;
@@ -27,10 +44,35 @@ function sanitizeLogEntry(entry: ApprovalLogEntry): ApprovalLogEntry {
   };
 }
 
+function sanitizeDebugEntry(entry: DebugLogEntry): DebugLogEntry {
+  const detail = String(entry.detail ?? '').slice(0, MAX_DEBUG_DETAIL_LEN);
+  const event = String(entry.event ?? '').slice(0, 64);
+  const source =
+    entry.source === 'content' || entry.source === 'sw' || entry.source === 'popup'
+      ? entry.source
+      : 'content';
+  return {
+    ts: typeof entry.ts === 'number' ? entry.ts : Date.now(),
+    source,
+    event,
+    detail,
+  };
+}
+
+function resolveUiLocale(value: unknown): UiLocalePreference {
+  if (typeof value === 'string' && VALID_UI_LOCALES.has(value)) {
+    return value as UiLocalePreference;
+  }
+  return DEFAULT_SETTINGS.uiLocale;
+}
+
 function mergeSettings(partial?: Partial<ExtensionSettings>): ExtensionSettings {
   return {
     ...DEFAULT_SETTINGS,
     ...(partial ?? {}),
+    debugMode:
+      typeof partial?.debugMode === 'boolean' ? partial.debugMode : DEFAULT_SETTINGS.debugMode,
+    uiLocale: resolveUiLocale(partial?.uiLocale),
     blocklist: Array.isArray(partial?.blocklist)
       ? [...partial.blocklist]
       : [...DEFAULT_SETTINGS.blocklist],
@@ -51,6 +93,9 @@ export function createChromeStorageAdapter(storageArea?: ChromeStorageAreas): St
     const next: ExtensionSettings = {
       ...current,
       ...partial,
+      debugMode: typeof partial.debugMode === 'boolean' ? partial.debugMode : current.debugMode,
+      uiLocale:
+        partial.uiLocale !== undefined ? resolveUiLocale(partial.uiLocale) : current.uiLocale,
       blocklist: Array.isArray(partial.blocklist) ? [...partial.blocklist] : [...current.blocklist],
     };
     await resolveAreas().local.set({ [SETTINGS_KEY]: next });
@@ -75,6 +120,30 @@ export function createChromeStorageAdapter(storageArea?: ChromeStorageAreas): St
         : combined;
     await resolveAreas().local.set({ [LOGS_KEY]: capped });
     return capped;
+  }
+
+  async function getDebugLogs(): Promise<DebugLogEntry[]> {
+    const result = await resolveAreas().local.get(DEBUG_LOGS_KEY);
+    const raw = result[DEBUG_LOGS_KEY];
+    if (!Array.isArray(raw)) {
+      return [];
+    }
+    return raw.map((item) => sanitizeDebugEntry(item as DebugLogEntry));
+  }
+
+  async function appendDebugLog(entry: DebugLogEntry): Promise<DebugLogEntry[]> {
+    const existing = await getDebugLogs();
+    const combined = [...existing, sanitizeDebugEntry(entry)];
+    const capped =
+      combined.length > MAX_DEBUG_LOGS
+        ? combined.slice(combined.length - MAX_DEBUG_LOGS)
+        : combined;
+    await resolveAreas().local.set({ [DEBUG_LOGS_KEY]: capped });
+    return capped;
+  }
+
+  async function clearDebugLogs(): Promise<void> {
+    await resolveAreas().local.remove(DEBUG_LOGS_KEY);
   }
 
   async function getMutedFlags(): Promise<Record<string, MutedFlagEntry>> {
@@ -122,6 +191,9 @@ export function createChromeStorageAdapter(storageArea?: ChromeStorageAreas): St
     saveSettings,
     getApprovalLogs,
     appendApprovalLog,
+    getDebugLogs,
+    appendDebugLog,
+    clearDebugLogs,
     getMutedFlags,
     setMutedFlags,
     clearMutedFlags,

@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import type { ExtensionSettings, PopupStateResponse, RuntimeMessage } from '../../src/domain/types';
+import type {
+  ExtensionSettings,
+  PopupStateResponse,
+  RuntimeMessage,
+  UiLocale,
+} from '../../src/domain/types';
 import { initPopup } from '../../src/popup/popup';
 
 interface JsdomModule {
@@ -31,6 +36,9 @@ const REQUIRED_KEYS = [
   'togglePatrol',
   'toggleFallback',
   'toggleFlushStuckInput',
+  'toggleDebugMode',
+  'localeLabel',
+  'localeAuto',
   'blocklistLabel',
   'blocklistPlaceholder',
   'saveBlocklistBtn',
@@ -40,6 +48,10 @@ const REQUIRED_KEYS = [
   'activeTabsLabel',
   'recentLogsTitle',
   'noLogsText',
+  'debugLogsTitle',
+  'clearDebugBtn',
+  'refreshDebugBtn',
+  'noDebugLogsText',
   'disclaimerText',
 ] as const;
 
@@ -56,12 +68,15 @@ function createSampleState(overrides?: Partial<PopupStateResponse>): PopupStateR
       patrolEnabled: false,
       allowFallback: true,
       flushStuckInput: false,
+      debugMode: false,
+      uiLocale: 'auto',
       blocklist: ['delete', 'rm -rf'],
     },
     logs: [
       { ts: 1700000001000, convId: 'conv-old', actionType: 'always_allow', ok: true },
       { ts: 1700000005000, convId: 'conv-new', actionType: 'fallback_allow', ok: false },
     ],
+    debugLogs: [],
     mutedCount: 3,
     activeAutoTabs: 2,
     ...overrides,
@@ -84,6 +99,8 @@ describe('popup UI', () => {
     const patrolEl = doc.getElementById('toggle-patrol') as HTMLInputElement;
     const fallbackEl = doc.getElementById('toggle-fallback') as HTMLInputElement;
     const flushEl = doc.getElementById('toggle-flush') as HTMLInputElement;
+    const debugEl = doc.getElementById('toggle-debug') as HTMLInputElement;
+    const debugPanelEl = doc.getElementById('debug-panel') as HTMLElement;
     const blocklistEl = doc.getElementById('blocklist-input') as HTMLTextAreaElement;
     const mutedCountEl = doc.getElementById('muted-count') as HTMLElement;
     const activeTabsEl = doc.getElementById('active-tabs-count') as HTMLElement;
@@ -94,6 +111,8 @@ describe('popup UI', () => {
     expect(patrolEl.checked).toBe(false);
     expect(fallbackEl.checked).toBe(true);
     expect(flushEl.checked).toBe(false);
+    expect(debugEl.checked).toBe(false);
+    expect(debugPanelEl.hidden).toBe(true);
     expect(blocklistEl.value).toBe('delete\nrm -rf');
     expect(blocklistEl.placeholder).toBe('msg:blocklistPlaceholder');
     expect(mutedCountEl.textContent).toBe('3');
@@ -106,6 +125,103 @@ describe('popup UI', () => {
     expect(items[0]?.textContent).toContain('fallback_allow');
     expect(items[1]?.textContent).toContain('conv-old');
     expect(items[1]?.textContent).toContain('always_allow');
+  });
+
+  it('switches UI language immediately when locale selector changes', async () => {
+    const { doc, EventCtor } = createPopupDom();
+    let currentState = createSampleState();
+    const sendMessage = vi.fn(async (): Promise<unknown> => currentState);
+    const saveSettings = vi.fn(async (partial: Partial<ExtensionSettings>): Promise<void> => {
+      currentState = {
+        ...currentState,
+        settings: { ...currentState.settings, ...partial },
+      };
+    });
+    const loadLocaleMessages = vi.fn(async (locale: UiLocale) => {
+      const raw = readFileSync(resolve(LOCALES_DIR, locale, 'messages.json'), 'utf8');
+      return JSON.parse(raw) as Record<string, { message: string }>;
+    });
+
+    await initPopup({
+      doc,
+      getMessage: (key) => `en:${key}`,
+      sendMessage,
+      saveSettings,
+      loadLocaleMessages,
+    });
+
+    const localeSelect = doc.getElementById('locale-select') as HTMLSelectElement;
+    localeSelect.value = 'ja';
+    localeSelect.dispatchEvent(new EventCtor('change'));
+
+    await vi.waitFor(() => {
+      expect(saveSettings).toHaveBeenCalledWith({ uiLocale: 'ja' });
+      expect(loadLocaleMessages).toHaveBeenCalledWith('ja');
+    });
+
+    const debugTitle = doc.querySelector('[data-i18n="debugLogsTitle"]') as HTMLElement;
+    expect(debugTitle.textContent).toBe('デバッグログ');
+    expect(doc.documentElement.lang).toBe('ja');
+  });
+
+  it('reveals debug log panel when debugMode is enabled and clears debug logs', async () => {
+    const { doc, EventCtor } = createPopupDom();
+    let currentState = createSampleState({
+      settings: {
+        ...createSampleState().settings,
+        debugMode: false,
+      },
+      debugLogs: [
+        { ts: 1700000002000, source: 'content', event: 'CARD_MATCH', detail: 'conv=c1' },
+        { ts: 1700000006000, source: 'sw', event: 'TAB_OPENED', detail: 'conv=c1 tabId=9' },
+      ],
+    });
+    const sendMessage = vi.fn(async (msg: RuntimeMessage): Promise<unknown> => {
+      if (msg.type === 'CLEAR_DEBUG_LOGS') {
+        currentState = { ...currentState, debugLogs: [] };
+        return { ok: true };
+      }
+      return currentState;
+    });
+    const saveSettings = vi.fn(async (partial: Partial<ExtensionSettings>): Promise<void> => {
+      currentState = {
+        ...currentState,
+        settings: { ...currentState.settings, ...partial },
+      };
+    });
+
+    await initPopup({
+      doc,
+      getMessage: (key) => key,
+      sendMessage,
+      saveSettings,
+    });
+
+    const debugEl = doc.getElementById('toggle-debug') as HTMLInputElement;
+    const debugPanelEl = doc.getElementById('debug-panel') as HTMLElement;
+    const debugListEl = doc.getElementById('debug-log-list') as HTMLUListElement;
+    const clearDebugBtn = doc.getElementById('clear-debug') as HTMLButtonElement;
+
+    expect(debugPanelEl.hidden).toBe(true);
+
+    debugEl.checked = true;
+    debugEl.dispatchEvent(new EventCtor('change'));
+
+    await vi.waitFor(() => {
+      expect(saveSettings).toHaveBeenCalledWith({ debugMode: true });
+      expect(debugPanelEl.hidden).toBe(false);
+    });
+
+    const items = Array.from(debugListEl.querySelectorAll('li'));
+    expect(items).toHaveLength(2);
+    expect(items[0]?.textContent).toContain('[sw] TAB_OPENED: conv=c1 tabId=9');
+    expect(items[1]?.textContent).toContain('[content] CARD_MATCH: conv=c1');
+
+    clearDebugBtn.click();
+    await vi.waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledWith({ type: 'CLEAR_DEBUG_LOGS' });
+      expect(debugListEl.textContent).toContain('noDebugLogsText');
+    });
   });
 
   it('renders empty state and escapes untrusted log fields via textContent', async () => {

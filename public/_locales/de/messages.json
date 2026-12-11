@@ -49,5 +49,26 @@
   },
   "disclaimerText": {
     "message": "Inoffizielles Projekt ohne Verbindung zu Google. Bereitstellung WIE BESEHEN ohne Gewährleistung; der Autor übernimmt keinerlei Haftung für Schäden oder Folgen. Nutzung auf eigenes Risiko."
+  },
+  "localeLabel": {
+    "message": "Sprache"
+  },
+  "localeAuto": {
+    "message": "Automatisch"
+  },
+  "toggleDebugMode": {
+    "message": "Debug-Protokollmodus"
+  },
+  "debugLogsTitle": {
+    "message": "Debug-Protokoll"
+  },
+  "clearDebugBtn": {
+    "message": "Leeren"
+  },
+  "refreshDebugBtn": {
+    "message": "Aktualisieren"
+  },
+  "noDebugLogsText": {
+    "message": "Noch keine Debug-Ereignisse."
   }
 }

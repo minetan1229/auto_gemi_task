@@ -2,6 +2,8 @@ export type SupportedLocale = 'en' | 'ja' | 'zh' | 'ko' | 'es' | 'fr' | 'de';
 
 export type UiLocale = 'en' | 'ja' | 'zh_CN' | 'zh_TW' | 'ko' | 'es' | 'fr' | 'de';
 
+export type UiLocalePreference = 'auto' | UiLocale;
+
 export interface LocaleRuleSet {
   readonly locale: SupportedLocale;
   readonly alwaysAllowPatterns: readonly RegExp[];
@@ -43,6 +45,8 @@ export interface ExtensionSettings {
   readonly patrolEnabled: boolean;
   readonly allowFallback: boolean;
   readonly flushStuckInput: boolean;
+  readonly debugMode: boolean;
+  readonly uiLocale: UiLocalePreference;
   readonly blocklist: readonly string[];
 }
 
@@ -51,6 +55,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   patrolEnabled: true,
   allowFallback: true,
   flushStuckInput: false,
+  debugMode: false,
+  uiLocale: 'auto',
   blocklist: [],
 };
 
@@ -59,6 +65,15 @@ export interface ApprovalLogEntry {
   readonly convId: string;
   readonly actionType: ApprovalActionType | 'flush_input';
   readonly ok: boolean;
+}
+
+export type DebugLogSource = 'content' | 'sw' | 'popup';
+
+export interface DebugLogEntry {
+  readonly ts: number;
+  readonly source: DebugLogSource;
+  readonly event: string;
+  readonly detail: string;
 }
 
 export interface MutedFlagEntry {
@@ -95,6 +110,9 @@ export interface StoragePort {
   saveSettings(partial: Partial<ExtensionSettings>): Promise<ExtensionSettings>;
   getApprovalLogs(): Promise<ApprovalLogEntry[]>;
   appendApprovalLog(entry: ApprovalLogEntry): Promise<ApprovalLogEntry[]>;
+  getDebugLogs(): Promise<DebugLogEntry[]>;
+  appendDebugLog(entry: DebugLogEntry): Promise<DebugLogEntry[]>;
+  clearDebugLogs(): Promise<void>;
   getMutedFlags(): Promise<Record<string, MutedFlagEntry>>;
   setMutedFlags(flags: Record<string, MutedFlagEntry>): Promise<void>;
   clearMutedFlags(): Promise<void>;
@@ -135,6 +153,13 @@ export type RuntimeMessage =
       readonly entry: ApprovalLogEntry;
     }
   | {
+      readonly type: 'LOG_DEBUG';
+      readonly entry: DebugLogEntry;
+    }
+  | {
+      readonly type: 'CLEAR_DEBUG_LOGS';
+    }
+  | {
       readonly type: 'IS_AUTO_TAB';
     }
   | {
@@ -152,6 +177,7 @@ export interface IsAutoTabResponse {
 export interface PopupStateResponse {
   readonly settings: ExtensionSettings;
   readonly logs: readonly ApprovalLogEntry[];
+  readonly debugLogs: readonly DebugLogEntry[];
   readonly mutedCount: number;
   readonly activeAutoTabs: number;
 }

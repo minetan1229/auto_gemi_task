@@ -14,6 +14,7 @@ import {
   type ExtensionSettings,
   type IsAutoTabResponse,
   type RuntimeMessage,
+  type SupportedLocale,
 } from '../domain/types';
 
 export interface ContentRuntimeDeps {
@@ -67,6 +68,31 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     hasUserInteracted = true;
   };
 
+  function emitDebug(event: string, detail: string): void {
+    if (!settings.debugMode) {
+      return;
+    }
+    void deps.sendMessage({
+      type: 'LOG_DEBUG',
+      entry: {
+        ts: now(),
+        source: 'content',
+        event,
+        detail,
+      },
+    });
+  }
+
+  function resolvePreferredLocale(): SupportedLocale | undefined {
+    if (settings.uiLocale !== 'auto') {
+      const fromSetting = resolveLocaleFromLang(settings.uiLocale.replace('_', '-'));
+      if (fromSetting) {
+        return fromSetting;
+      }
+    }
+    return resolveLocaleFromLang(deps.doc.documentElement.lang);
+  }
+
   function checkRouteChange(): void {
     const currentHref = deps.win.location.href;
     if (currentHref !== lastHref) {
@@ -76,6 +102,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
       actedSinceLastHeartbeat = false;
       generatingTracker.reset();
       clicker.cancelAll();
+      emitDebug('ROUTE_CHANGE', `conv=${currentConvId()}`);
     }
   }
 
@@ -89,7 +116,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
       return scannedCards.length > 0;
     }
 
-    const preferredLocale = resolveLocaleFromLang(deps.doc.documentElement.lang);
+    const preferredLocale = resolvePreferredLocale();
     const ruleSets = getOrderedLocaleRuleSets(preferredLocale);
 
     for (const scanned of scannedCards) {
@@ -99,6 +126,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
         preferredLocale,
       });
       if (!decision.matched) {
+        emitDebug('CARD_SKIP', `conv=${currentConvId()} reason=${decision.reason}`);
         continue;
       }
       const targetButton = scanned.elementMap.get(decision.candidateId);
@@ -107,10 +135,11 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
       }
       const convId = currentConvId();
       const actionType = decision.actionType;
-      clicker.scheduleClick(targetButton, deps.doc.hidden, () => {
+      const scheduled = clicker.scheduleClick(targetButton, deps.doc.hidden, () => {
         lastAutoApproveClickAt = now();
         lastAutoApproveRespCount = deps.doc.querySelectorAll('model-response').length;
         actedSinceLastHeartbeat = true;
+        emitDebug('CLICK_DISPATCHED', `conv=${convId} action=${actionType}`);
         void deps.sendMessage({
           type: 'LOG_APPROVAL',
           entry: {
@@ -121,6 +150,12 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
           },
         });
       });
+      if (scheduled) {
+        emitDebug(
+          'CARD_MATCH',
+          `conv=${convId} action=${actionType} locale=${decision.matchedLocale}`,
+        );
+      }
     }
 
     return true;
@@ -130,7 +165,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     if (!settings.enabled || !settings.flushStuckInput || !isAutoTab) {
       return;
     }
-    const preferredLocale = resolveLocaleFromLang(deps.doc.documentElement.lang);
+    const preferredLocale = resolvePreferredLocale();
     const ruleSets = getOrderedLocaleRuleSets(preferredLocale);
     const flushed = tryFlushStuckInput({
       doc: deps.doc,
@@ -145,6 +180,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     });
     if (flushed) {
       actedSinceLastHeartbeat = true;
+      emitDebug('FLUSH_INPUT', `conv=${currentConvId()}`);
       await deps.sendMessage({
         type: 'LOG_APPROVAL',
         entry: {
@@ -175,6 +211,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
       return;
     }
     lastFlagSignature = signature;
+    emitDebug('PATROL_DELTA', `ready=${scanned.sidebarReady} flagged=${scanned.convs.length}`);
     await deps.sendMessage({
       type: 'FLAGGED_CONVS',
       convs: scanned.convs,

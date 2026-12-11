@@ -49,5 +49,26 @@
   },
   "disclaimerText": {
     "message": "本專案為非官方擴充功能，與 Google 無任何關聯。本軟體依「現況」提供，不附帶任何擔保；作者對任何損害或後果概不負責，請自行承擔使用風險。"
+  },
+  "localeLabel": {
+    "message": "語言"
+  },
+  "localeAuto": {
+    "message": "自動"
+  },
+  "toggleDebugMode": {
+    "message": "偵錯日誌模式"
+  },
+  "debugLogsTitle": {
+    "message": "偵錯日誌"
+  },
+  "clearDebugBtn": {
+    "message": "清除"
+  },
+  "refreshDebugBtn": {
+    "message": "重新整理"
+  },
+  "noDebugLogsText": {
+    "message": "尚無偵錯事件。"
   }
 }

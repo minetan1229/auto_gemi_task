@@ -48,20 +48,37 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
     return run;
   }
 
+  async function appendSwDebug(event: string, detail: string): Promise<void> {
+    const settings = await deps.storage.getSettings();
+    if (!settings.debugMode) {
+      return;
+    }
+    await deps.storage.appendDebugLog({
+      ts: getNow(),
+      source: 'sw',
+      event,
+      detail,
+    });
+  }
+
   async function sweepOrphansAndDueTabs(): Promise<void> {
     await enqueue(async () => {
       const now = getNow();
       const session = await deps.storage.getSessionState();
       const dueIds = new Set(findTabsDueToClose(session.autoTabs, now).map((tab) => tab.tabId));
       const remainingAutoTabs: Record<string, AutoTabState> = {};
+      let closedCount = 0;
+      let orphanCount = 0;
 
       for (const [key, tab] of Object.entries(session.autoTabs)) {
         if (dueIds.has(tab.tabId)) {
           await deps.tabs.closeTab(tab.tabId);
+          closedCount++;
           continue;
         }
         const liveTab = await deps.tabs.getTab(tab.tabId);
         if (liveTab === null) {
+          orphanCount++;
           continue;
         }
         remainingAutoTabs[key] = tab;
@@ -75,6 +92,9 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
         now,
       );
       await deps.storage.setSessionState(nextState);
+      if (closedCount > 0 || orphanCount > 0) {
+        await appendSwDebug('SWEEP', `closed=${closedCount} orphans=${orphanCount}`);
+      }
     });
   }
 
@@ -100,6 +120,7 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
         now,
       );
       await deps.storage.setSessionState(nextState);
+      await appendSwDebug('TAB_REMOVED', `tabId=${tabId}`);
     });
   }
 
@@ -143,6 +164,14 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
           await deps.storage.setSessionState(nextState);
 
           if (toOpen === null) {
+            if (settings.debugMode) {
+              await deps.storage.appendDebugLog({
+                ts: now,
+                source: 'sw',
+                event: 'FLAGGED_CONVS',
+                detail: `count=${message.convs.length} ready=${message.sidebarReady} opened=none`,
+              });
+            }
             return { opened: false };
           }
 
@@ -156,6 +185,14 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
             },
           };
           await deps.storage.setSessionState(updatedState);
+          if (settings.debugMode) {
+            await deps.storage.appendDebugLog({
+              ts: now,
+              source: 'sw',
+              event: 'TAB_OPENED',
+              detail: `conv=${toOpen.convId} tabId=${createdTab.id}`,
+            });
+          }
 
           return { opened: true, tabId: createdTab.id, convId: toOpen.convId };
         });
@@ -190,6 +227,10 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
               ...mutedFlags,
               [matchedTab.convId]: nextEntry,
             });
+            await appendSwDebug(
+              'FLAG_MUTED',
+              `conv=${matchedTab.convId} strikes=${nextEntry.strikes}`,
+            );
           }
 
           const matchedKey = String(matchedTab.tabId);
@@ -209,6 +250,10 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
               now,
             );
             await deps.storage.setSessionState(nextState);
+            await appendSwDebug(
+              'TAB_CLOSED',
+              `conv=${matchedTab.convId} muted=${transition.shouldMute}`,
+            );
             return { tracked: true, closed: true, muted: transition.shouldMute };
           }
 
@@ -232,6 +277,22 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
           return { ok: true, count: logs.length };
         });
 
+      case 'LOG_DEBUG':
+        return enqueue(async () => {
+          const settings = await deps.storage.getSettings();
+          if (!settings.debugMode) {
+            return { ok: false, ignored: true };
+          }
+          const logs = await deps.storage.appendDebugLog(message.entry);
+          return { ok: true, count: logs.length };
+        });
+
+      case 'CLEAR_DEBUG_LOGS':
+        return enqueue(async () => {
+          await deps.storage.clearDebugLogs();
+          return { ok: true };
+        });
+
       case 'IS_AUTO_TAB': {
         const session = await deps.storage.getSessionState();
         const entry = senderTabId !== undefined ? session.autoTabs[String(senderTabId)] : undefined;
@@ -244,9 +305,10 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
 
       case 'GET_STATE': {
         const now = getNow();
-        const [settings, logs, mutedFlags, session] = await Promise.all([
+        const [settings, logs, debugLogs, mutedFlags, session] = await Promise.all([
           deps.storage.getSettings(),
           deps.storage.getApprovalLogs(),
+          deps.storage.getDebugLogs(),
           deps.storage.getMutedFlags(),
           deps.storage.getSessionState(),
         ]);
@@ -256,6 +318,7 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
         const response: PopupStateResponse = {
           settings,
           logs,
+          debugLogs,
           mutedCount,
           activeAutoTabs: Object.keys(session.autoTabs).length,
         };
@@ -264,6 +327,7 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
 
       case 'RESET_MUTED_FLAGS':
         await deps.storage.clearMutedFlags();
+        await appendSwDebug('RESET_MUTED', 'cleared');
         return { ok: true };
     }
   }

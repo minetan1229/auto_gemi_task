@@ -49,5 +49,26 @@
   },
   "disclaimerText": {
     "message": "Projet non officiel, non affilié à Google. Fourni TEL QUEL sans garantie ; l'auteur décline toute responsabilité en cas de dommage ou d'incident. Utilisation à vos propres risques."
+  },
+  "localeLabel": {
+    "message": "Langue"
+  },
+  "localeAuto": {
+    "message": "Automatique"
+  },
+  "toggleDebugMode": {
+    "message": "Mode journal de débogage"
+  },
+  "debugLogsTitle": {
+    "message": "Journal de débogage"
+  },
+  "clearDebugBtn": {
+    "message": "Effacer"
+  },
+  "refreshDebugBtn": {
+    "message": "Actualiser"
+  },
+  "noDebugLogsText": {
+    "message": "Aucun événement de débogage pour le moment."
   }
 }

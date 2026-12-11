@@ -13,6 +13,7 @@ import {
 import {
   type ApprovalLogEntry,
   DEFAULT_SETTINGS,
+  type DebugLogEntry,
   type ExtensionSettings,
   type MutedFlagEntry,
   type PatrolSessionState,
@@ -29,6 +30,7 @@ function createFakeStorage(initial?: {
 }) {
   let settings: ExtensionSettings = { ...DEFAULT_SETTINGS, ...(initial?.settings ?? {}) };
   let logs: ApprovalLogEntry[] = [...(initial?.logs ?? [])];
+  let debugLogs: DebugLogEntry[] = [];
   let mutedFlags: Record<string, MutedFlagEntry> = { ...(initial?.mutedFlags ?? {}) };
   let sessionState: PatrolSessionState = structuredClone(
     initial?.sessionState ?? EMPTY_SESSION_STATE,
@@ -47,6 +49,14 @@ function createFakeStorage(initial?: {
         { ts: entry.ts, convId: entry.convId, actionType: entry.actionType, ok: entry.ok },
       ];
       return [...logs];
+    }),
+    getDebugLogs: vi.fn(async () => [...debugLogs]),
+    appendDebugLog: vi.fn(async (entry) => {
+      debugLogs = [...debugLogs, entry];
+      return [...debugLogs];
+    }),
+    clearDebugLogs: vi.fn(async () => {
+      debugLogs = [];
     }),
     getMutedFlags: vi.fn(async () => structuredClone(mutedFlags)),
     setMutedFlags: vi.fn(async (next) => {
@@ -293,6 +303,7 @@ describe('serviceWorker', () => {
     expect(state).toEqual({
       settings: DEFAULT_SETTINGS,
       logs: [{ ts: 10_000, convId: 'conv-55', actionType: 'always_allow', ok: true }],
+      debugLogs: [],
       mutedCount: 1,
       activeAutoTabs: 1,
     });
@@ -360,5 +371,40 @@ describe('serviceWorker', () => {
 
     await controller.handleStartup();
     expect(fakeStorage.getCurrentSession().autoTabs).toEqual({});
+  });
+
+  it('stores and clears debug logs only when debugMode is enabled', async () => {
+    const fakeStorage = createFakeStorage({ settings: { debugMode: false } });
+    const fakeTabs = createFakeTabs();
+    const controller = createServiceWorkerController({
+      storage: fakeStorage.storage,
+      tabs: fakeTabs.tabs,
+      now: () => 50_000,
+    });
+
+    const ignored = await controller.handleMessage({
+      type: 'LOG_DEBUG',
+      entry: { ts: 50_000, source: 'content', event: 'CARD_SKIP', detail: 'no_deny_guard' },
+    });
+    expect(ignored).toEqual({ ok: false, ignored: true });
+
+    await fakeStorage.storage.saveSettings({ debugMode: true });
+    const stored = await controller.handleMessage({
+      type: 'LOG_DEBUG',
+      entry: { ts: 50_001, source: 'content', event: 'CARD_MATCH', detail: 'conv=abc' },
+    });
+    expect(stored).toEqual({ ok: true, count: 1 });
+
+    const state = (await controller.handleMessage({ type: 'GET_STATE' })) as {
+      debugLogs: DebugLogEntry[];
+    };
+    expect(state.debugLogs).toHaveLength(1);
+    expect(state.debugLogs[0]?.event).toBe('CARD_MATCH');
+
+    await controller.handleMessage({ type: 'CLEAR_DEBUG_LOGS' });
+    const clearedState = (await controller.handleMessage({ type: 'GET_STATE' })) as {
+      debugLogs: DebugLogEntry[];
+    };
+    expect(clearedState.debugLogs).toHaveLength(0);
   });
 });

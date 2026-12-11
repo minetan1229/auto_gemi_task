@@ -49,5 +49,26 @@
   },
   "disclaimerText": {
     "message": "비공식 프로젝트이며 Google과 무관합니다. 어떠한 보증 없이 '있는 그대로' 제공되며, 사용으로 인한 모든 결과에 대해 작성자는 일체 책임을 지지 않습니다. 본인 책임하에 사용하세요."
+  },
+  "localeLabel": {
+    "message": "언어"
+  },
+  "localeAuto": {
+    "message": "자동"
+  },
+  "toggleDebugMode": {
+    "message": "디버그 로그 모드"
+  },
+  "debugLogsTitle": {
+    "message": "디버그 로그"
+  },
+  "clearDebugBtn": {
+    "message": "지우기"
+  },
+  "refreshDebugBtn": {
+    "message": "새로고침"
+  },
+  "noDebugLogsText": {
+    "message": "디버그 이벤트가 아직 없습니다."
   }
 }

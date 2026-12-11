@@ -49,5 +49,26 @@
   },
   "disclaimerText": {
     "message": "Unofficial project, not affiliated with Google. Provided AS IS without warranty; the author accepts zero responsibility or liability for any consequences. Use at your own risk."
+  },
+  "localeLabel": {
+    "message": "Language"
+  },
+  "localeAuto": {
+    "message": "Auto"
+  },
+  "toggleDebugMode": {
+    "message": "Debug log mode"
+  },
+  "debugLogsTitle": {
+    "message": "Debug log"
+  },
+  "clearDebugBtn": {
+    "message": "Clear"
+  },
+  "refreshDebugBtn": {
+    "message": "Refresh"
+  },
+  "noDebugLogsText": {
+    "message": "No debug events yet."
   }
 }

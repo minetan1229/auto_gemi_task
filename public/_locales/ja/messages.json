@@ -49,5 +49,26 @@
   },
   "disclaimerText": {
     "message": "非公式プロジェクトでありGoogleとは無関係です。無保証（現状有姿）で提供され、利用によるいかなる損害についても作者は一切の責任を負いません。自己責任でご利用ください。"
+  },
+  "localeLabel": {
+    "message": "言語"
+  },
+  "localeAuto": {
+    "message": "自動"
+  },
+  "toggleDebugMode": {
+    "message": "デバッグログ表示モード"
+  },
+  "debugLogsTitle": {
+    "message": "デバッグログ"
+  },
+  "clearDebugBtn": {
+    "message": "消去"
+  },
+  "refreshDebugBtn": {
+    "message": "更新"
+  },
+  "noDebugLogsText": {
+    "message": "デバッグイベントはまだありません。"
   }
 }
