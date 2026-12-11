@@ -1,0 +1,31 @@
+{
+  "name": "auto_gemi_task",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-network Chrome MV3 extension for multi-language Gemini confirmation auto-approval and multi-chat sidebar patrol.",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check . && node tools/check-no-comments.mjs",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "build": "node tools/build.mjs",
+    "pack": "node tools/pack-extension.mjs",
+    "check:locales": "node tools/check-locales.mjs",
+    "icons": "node tools/generate-icons.mjs",
+    "badges": "node tools/generate-coverage-badges.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "1.9.4",
+    "@types/chrome": "^0.0.287",
+    "@types/node": "^18.19.64",
+    "@vitest/coverage-v8": "^2.1.8",
+    "esbuild": "^0.24.2",
+    "fflate": "^0.8.2",
+    "jsdom": "^25.0.1",
+    "pngjs": "^7.0.0",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
