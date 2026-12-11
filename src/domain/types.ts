@@ -45,6 +45,7 @@ export interface ExtensionSettings {
   readonly patrolEnabled: boolean;
   readonly allowFallback: boolean;
   readonly flushStuckInput: boolean;
+  readonly notifyOnApprove: boolean;
   readonly debugMode: boolean;
   readonly uiLocale: UiLocalePreference;
   readonly blocklist: readonly string[];
@@ -55,6 +56,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   patrolEnabled: true,
   allowFallback: true,
   flushStuckInput: false,
+  notifyOnApprove: true,
   debugMode: false,
   uiLocale: 'auto',
   blocklist: [],

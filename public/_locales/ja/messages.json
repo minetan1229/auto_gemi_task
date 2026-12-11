@@ -70,5 +70,14 @@
   },
   "noDebugLogsText": {
     "message": "デバッグイベントはまだありません。"
+  },
+  "toggleNotify": {
+    "message": "承認時に通知する"
+  },
+  "notifyApprovedTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "notifyApprovedBody": {
+    "message": "自動承認しました"
   }
 }

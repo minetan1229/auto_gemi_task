@@ -70,5 +70,14 @@
   },
   "noDebugLogsText": {
     "message": "Aún no hay eventos de depuración."
+  },
+  "toggleNotify": {
+    "message": "Notificar al aprobar"
+  },
+  "notifyApprovedTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "notifyApprovedBody": {
+    "message": "Aprobado automáticamente"
   }
 }

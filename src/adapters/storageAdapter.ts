@@ -70,6 +70,10 @@ function mergeSettings(partial?: Partial<ExtensionSettings>): ExtensionSettings 
   return {
     ...DEFAULT_SETTINGS,
     ...(partial ?? {}),
+    notifyOnApprove:
+      typeof partial?.notifyOnApprove === 'boolean'
+        ? partial.notifyOnApprove
+        : DEFAULT_SETTINGS.notifyOnApprove,
     debugMode:
       typeof partial?.debugMode === 'boolean' ? partial.debugMode : DEFAULT_SETTINGS.debugMode,
     uiLocale: resolveUiLocale(partial?.uiLocale),
@@ -93,6 +97,10 @@ export function createChromeStorageAdapter(storageArea?: ChromeStorageAreas): St
     const next: ExtensionSettings = {
       ...current,
       ...partial,
+      notifyOnApprove:
+        typeof partial.notifyOnApprove === 'boolean'
+          ? partial.notifyOnApprove
+          : current.notifyOnApprove,
       debugMode: typeof partial.debugMode === 'boolean' ? partial.debugMode : current.debugMode,
       uiLocale:
         partial.uiLocale !== undefined ? resolveUiLocale(partial.uiLocale) : current.uiLocale,

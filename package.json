@@ -1,6 +1,6 @@
 {
   "name": "auto_gemi_task",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Zero-network Chrome MV3 extension for multi-language Gemini confirmation auto-approval and multi-chat sidebar patrol.",

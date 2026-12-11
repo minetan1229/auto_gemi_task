@@ -70,5 +70,14 @@
   },
   "noDebugLogsText": {
     "message": "尚無偵錯事件。"
+  },
+  "toggleNotify": {
+    "message": "核准時傳送通知"
+  },
+  "notifyApprovedTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "notifyApprovedBody": {
+    "message": "已自動核准"
   }
 }

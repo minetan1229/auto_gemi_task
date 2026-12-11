@@ -36,6 +36,9 @@ const REQUIRED_KEYS = [
   'togglePatrol',
   'toggleFallback',
   'toggleFlushStuckInput',
+  'toggleNotify',
+  'notifyApprovedTitle',
+  'notifyApprovedBody',
   'toggleDebugMode',
   'localeLabel',
   'localeAuto',
@@ -68,6 +71,7 @@ function createSampleState(overrides?: Partial<PopupStateResponse>): PopupStateR
       patrolEnabled: false,
       allowFallback: true,
       flushStuckInput: false,
+      notifyOnApprove: true,
       debugMode: false,
       uiLocale: 'auto',
       blocklist: ['delete', 'rm -rf'],
@@ -345,6 +349,33 @@ describe('popup UI', () => {
       expect(mutedCountEl.textContent).toBe('0');
     });
     expect(sendMessage).toHaveBeenCalledWith({ type: 'RESET_MUTED_FLAGS' });
+  });
+  it('renders collapsible approval logs folded by default with count pill and saves notifyOnApprove', async () => {
+    const { doc, EventCtor } = createPopupDom();
+    const state = createSampleState();
+    const sendMessage = vi.fn(async (): Promise<unknown> => state);
+    const saveSettings = vi.fn(async (): Promise<void> => {});
+
+    await initPopup({
+      doc,
+      getMessage: (key) => key,
+      sendMessage,
+      saveSettings,
+    });
+
+    const detailsEl = doc.getElementById('logs-details') as HTMLDetailsElement;
+    const logCountEl = doc.getElementById('log-count') as HTMLElement;
+    const notifyEl = doc.getElementById('toggle-notify') as HTMLInputElement;
+
+    expect(detailsEl.open).toBe(false);
+    expect(logCountEl.textContent).toBe('2');
+    expect(notifyEl.checked).toBe(true);
+
+    notifyEl.checked = false;
+    notifyEl.dispatchEvent(new EventCtor('change'));
+    await Promise.resolve();
+
+    expect(saveSettings).toHaveBeenCalledWith({ notifyOnApprove: false });
   });
 });
 

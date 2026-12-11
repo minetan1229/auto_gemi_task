@@ -70,5 +70,14 @@
   },
   "noDebugLogsText": {
     "message": "디버그 이벤트가 아직 없습니다."
+  },
+  "toggleNotify": {
+    "message": "승인 시 알림 보내기"
+  },
+  "notifyApprovedTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "notifyApprovedBody": {
+    "message": "자동 승인됨"
   }
 }

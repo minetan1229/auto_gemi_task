@@ -198,6 +198,7 @@ export async function initPopup(deps: PopupDeps): Promise<PopupHandle> {
   const enabledEl = doc.getElementById('toggle-enabled') as HTMLInputElement | null;
   const patrolEl = doc.getElementById('toggle-patrol') as HTMLInputElement | null;
   const fallbackEl = doc.getElementById('toggle-fallback') as HTMLInputElement | null;
+  const notifyEl = doc.getElementById('toggle-notify') as HTMLInputElement | null;
   const flushEl = doc.getElementById('toggle-flush') as HTMLInputElement | null;
   const debugEl = doc.getElementById('toggle-debug') as HTMLInputElement | null;
   const blocklistEl = doc.getElementById('blocklist-input') as HTMLTextAreaElement | null;
@@ -206,6 +207,7 @@ export async function initPopup(deps: PopupDeps): Promise<PopupHandle> {
   const mutedCountEl = doc.getElementById('muted-count');
   const activeTabsEl = doc.getElementById('active-tabs-count');
   const resetMutedBtn = doc.getElementById('reset-muted') as HTMLButtonElement | null;
+  const logCountEl = doc.getElementById('log-count');
   const logListEl = doc.getElementById('log-list');
   const debugPanelEl = doc.getElementById('debug-panel');
   const debugLogListEl = doc.getElementById('debug-log-list');
@@ -231,6 +233,9 @@ export async function initPopup(deps: PopupDeps): Promise<PopupHandle> {
     if (fallbackEl) {
       fallbackEl.checked = state.settings.allowFallback;
     }
+    if (notifyEl) {
+      notifyEl.checked = state.settings.notifyOnApprove;
+    }
     if (flushEl) {
       flushEl.checked = state.settings.flushStuckInput;
     }
@@ -248,6 +253,9 @@ export async function initPopup(deps: PopupDeps): Promise<PopupHandle> {
     }
     if (activeTabsEl) {
       activeTabsEl.textContent = String(state.activeAutoTabs);
+    }
+    if (logCountEl) {
+      logCountEl.textContent = String(state.logs.length);
     }
     renderLogs(doc, logListEl, state.logs, translate('noLogsText'));
     renderDebugLogs(doc, debugLogListEl, state.debugLogs, translate('noDebugLogsText'));
@@ -270,6 +278,10 @@ export async function initPopup(deps: PopupDeps): Promise<PopupHandle> {
 
   fallbackEl?.addEventListener('change', () => {
     void saveSettings({ allowFallback: fallbackEl.checked });
+  });
+
+  notifyEl?.addEventListener('change', () => {
+    void saveSettings({ notifyOnApprove: notifyEl.checked });
   });
 
   flushEl?.addEventListener('change', () => {

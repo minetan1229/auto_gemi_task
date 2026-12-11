@@ -70,5 +70,14 @@
   },
   "noDebugLogsText": {
     "message": "暂无调试事件。"
+  },
+  "toggleNotify": {
+    "message": "批准时发送通知"
+  },
+  "notifyApprovedTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "notifyApprovedBody": {
+    "message": "已自动批准"
   }
 }

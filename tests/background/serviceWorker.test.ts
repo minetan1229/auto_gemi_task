@@ -407,4 +407,29 @@ describe('serviceWorker', () => {
     };
     expect(clearedState.debugLogs).toHaveLength(0);
   });
+
+  it('triggers approval notification only when notifyOnApprove is enabled and entry is ok', async () => {
+    const fakeStorage = createFakeStorage({ settings: { notifyOnApprove: true } });
+    const fakeTabs = createFakeTabs();
+    const notifyApproval = vi.fn(async () => {});
+    const controller = createServiceWorkerController({
+      storage: fakeStorage.storage,
+      tabs: fakeTabs.tabs,
+      now: () => 60_000,
+      notifyApproval,
+    });
+
+    await controller.handleMessage({
+      type: 'LOG_APPROVAL',
+      entry: { ts: 60_000, convId: 'conv-n1', actionType: 'always_allow', ok: true },
+    });
+    expect(notifyApproval).toHaveBeenCalledTimes(1);
+
+    await fakeStorage.storage.saveSettings({ notifyOnApprove: false });
+    await controller.handleMessage({
+      type: 'LOG_APPROVAL',
+      entry: { ts: 60_001, convId: 'conv-n2', actionType: 'always_allow', ok: true },
+    });
+    expect(notifyApproval).toHaveBeenCalledTimes(1);
+  });
 });

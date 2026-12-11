@@ -70,5 +70,14 @@
   },
   "noDebugLogsText": {
     "message": "Aucun événement de débogage pour le moment."
+  },
+  "toggleNotify": {
+    "message": "Notifier lors de l'approbation"
+  },
+  "notifyApprovedTitle": {
+    "message": "Auto Gemini Task"
+  },
+  "notifyApprovedBody": {
+    "message": "Approuvé automatiquement"
   }
 }

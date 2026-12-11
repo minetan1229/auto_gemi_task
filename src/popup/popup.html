@@ -10,21 +10,16 @@
     <main class="popup">
       <header class="header">
         <div class="brand">
-          <svg
-            class="brand-mark"
-            viewBox="0 0 24 24"
-            width="20"
-            height="20"
-            fill="none"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="5.5" r="2.75" class="mark-eyelet" />
-            <circle cx="12" cy="18.5" r="2.75" class="mark-eyelet" />
-            <path
-              d="M15.5 2.5C12.5 5.5 7 6.8 7 10.2C7 13.3 17 10.7 17 13.8C17 17.2 11.5 18.5 8.5 21.5"
-              class="mark-thread"
-            />
-          </svg>
+          <div class="brand-badge" aria-hidden="true">
+            <svg class="brand-mark" viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <circle cx="12" cy="5.5" r="2.75" class="mark-eyelet" />
+              <circle cx="12" cy="18.5" r="2.75" class="mark-eyelet" />
+              <path
+                d="M15.5 2.5C12.5 5.5 7 6.8 7 10.2C7 13.3 17 10.7 17 13.8C17 17.2 11.5 18.5 8.5 21.5"
+                class="mark-thread"
+              />
+            </svg>
+          </div>
           <div class="brand-copy">
             <h1 class="title" data-i18n="popupTitle">Auto Gemini Task</h1>
             <span class="byline">by minetan1229</span>
@@ -46,7 +41,7 @@
         </div>
       </header>
 
-      <section class="band toggles">
+      <section class="card toggles">
         <label class="toggle-row" for="toggle-enabled">
           <span class="toggle-label" data-i18n="toggleEnabled">Enable auto-approval</span>
           <input id="toggle-enabled" class="switch-input" type="checkbox" />
@@ -59,6 +54,10 @@
           <span class="toggle-label" data-i18n="toggleFallback">Allow single-step fallback</span>
           <input id="toggle-fallback" class="switch-input" type="checkbox" />
         </label>
+        <label class="toggle-row" for="toggle-notify">
+          <span class="toggle-label" data-i18n="toggleNotify">Notify on approval</span>
+          <input id="toggle-notify" class="switch-input" type="checkbox" />
+        </label>
         <label class="toggle-row" for="toggle-flush">
           <span class="toggle-label" data-i18n="toggleFlushStuckInput">Flush stuck input (opt-in)</span>
           <input id="toggle-flush" class="switch-input" type="checkbox" />
@@ -69,7 +68,7 @@
         </label>
       </section>
 
-      <section class="band stats">
+      <section class="card stats">
         <div class="stat-grid">
           <div class="stat-item">
             <span class="stat-label" data-i18n="activeTabsLabel">Active auto tabs</span>
@@ -85,7 +84,7 @@
         </button>
       </section>
 
-      <section class="band blocklist">
+      <section class="card blocklist">
         <label class="field-label" for="blocklist-input" data-i18n="blocklistLabel">
           Keyword blocklist (one per line)
         </label>
@@ -108,12 +107,22 @@
         </div>
       </section>
 
-      <section class="band logs">
-        <h2 class="section-title" data-i18n="recentLogsTitle">Recent approvals</h2>
-        <ul id="log-list" class="log-list"></ul>
-      </section>
+      <details id="logs-details" class="card collapsible">
+        <summary class="collapsible-summary">
+          <span class="summary-left">
+            <span class="section-title" data-i18n="recentLogsTitle">Recent approvals</span>
+            <span id="log-count" class="count-pill">0</span>
+          </span>
+          <svg class="chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+            <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </summary>
+        <div class="collapsible-body">
+          <ul id="log-list" class="log-list"></ul>
+        </div>
+      </details>
 
-      <section id="debug-panel" class="band debug-panel" hidden>
+      <section id="debug-panel" class="card debug-panel" hidden>
         <div class="debug-header">
           <h2 class="section-title" data-i18n="debugLogsTitle">Debug log</h2>
           <div class="debug-actions">

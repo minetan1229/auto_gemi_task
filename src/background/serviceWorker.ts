@@ -10,6 +10,7 @@ import {
   reconcileFlaggedConversations,
 } from '../domain/patrolPolicy';
 import type {
+  ApprovalLogEntry,
   AutoTabState,
   IsAutoTabResponse,
   PatrolSessionState,
@@ -26,6 +27,7 @@ export interface ServiceWorkerDeps {
   readonly storage: StoragePort;
   readonly tabs: TabPort;
   readonly now?: () => number;
+  readonly notifyApproval?: (entry: ApprovalLogEntry) => Promise<void>;
 }
 
 export interface ServiceWorkerController {
@@ -274,6 +276,18 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
       case 'LOG_APPROVAL':
         return enqueue(async () => {
           const logs = await deps.storage.appendApprovalLog(message.entry);
+          const settings = await deps.storage.getSettings();
+          if (message.entry.ok && settings.notifyOnApprove && deps.notifyApproval) {
+            try {
+              await deps.notifyApproval(message.entry);
+              await appendSwDebug(
+                'NOTIFY_SENT',
+                `conv=${message.entry.convId} action=${message.entry.actionType}`,
+              );
+            } catch {
+              await appendSwDebug('NOTIFY_ERR', `conv=${message.entry.convId}`);
+            }
+          }
           return { ok: true, count: logs.length };
         });
 
@@ -340,6 +354,21 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
   };
 }
 
+async function createChromeApprovalNotification(entry: ApprovalLogEntry): Promise<void> {
+  if (typeof chrome === 'undefined' || !chrome.notifications) {
+    return;
+  }
+  const title = chrome.i18n?.getMessage('notifyApprovedTitle') || 'Auto Gemini Task';
+  const bodyPrefix = chrome.i18n?.getMessage('notifyApprovedBody') || 'Auto-approved';
+  const iconUrl = chrome.runtime.getURL('icons/icon-128.png');
+  await chrome.notifications.create(`agt-${entry.ts}-${entry.convId}`, {
+    type: 'basic',
+    iconUrl,
+    title,
+    message: `${bodyPrefix}: ${entry.convId} (${entry.actionType})`,
+  });
+}
+
 if (
   typeof chrome !== 'undefined' &&
   chrome.runtime &&
@@ -350,6 +379,7 @@ if (
   const controller = createServiceWorkerController({
     storage: createChromeStorageAdapter(chrome.storage),
     tabs: createChromeTabAdapter(chrome.tabs),
+    notifyApproval: createChromeApprovalNotification,
   });
 
   const ensureSweepAlarm = (): void => {
