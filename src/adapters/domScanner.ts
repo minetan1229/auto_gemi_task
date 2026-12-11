@@ -1,0 +1,475 @@
+import { normalizeText } from '../domain/approvalMatcher';
+import { isEmptyTaskTitle } from '../domain/locales/index';
+import { extractConversationIdFromUrl } from '../domain/patrolPolicy';
+import type { ButtonCandidate, FlaggedConversation } from '../domain/types';
+
+export const PRIMARY_CARD_SELECTOR =
+  'remy-confirmation-card, remy-confirmation-card-v2, spark-waiting-for-user-banner';
+
+export const EXCLUDED_QUESTION_SELECTOR =
+  'remy-question-card, spark-question-card, [data-test-id*="question-card"], .question-card, [role="radiogroup"]';
+
+const IGNORED_BUTTON_CHILD_SELECTOR = 'mat-icon, gem-icon, [aria-hidden="true"]';
+const IGNORED_TITLE_CHILD_SELECTOR =
+  'mat-icon, gem-icon, [aria-hidden="true"], remy-goal-status-badge, button[aria-haspopup="menu"]';
+const CHAT_CONTAINER_SELECTOR = 'chat-window, .conversation-container';
+const SIDEBAR_CONTAINER_SELECTOR = 'bard-sidenav, side-navigation-content, conversations-list';
+const IGNORED_MUTATION_ANCESTOR_SELECTOR = 'rich-textarea, .ql-editor';
+const CONVERSATION_PATH_RE = /^(?:\/u\/\d+)?\/(?:app|spark)\/([^/]+)(?:\/|$)/;
+const DEFAULT_ORIGIN = 'https://gemini.google.com';
+
+const SPINNING_TOKENS = new Set(['in-progress', 'spinning', 'loading', 'progress_activity']);
+const COMPLETED_TOKENS = new Set([
+  'completed',
+  'success',
+  'done',
+  'done_all',
+  'check',
+  'check_circle',
+  'check_circle_outline',
+  'task_alt',
+]);
+const MENU_ICON_TOKENS = new Set(['more_vert', 'more_horiz']);
+
+export interface ScannedCard {
+  readonly card: Element;
+  readonly containerText: string;
+  readonly candidates: ButtonCandidate[];
+  readonly elementMap: Map<string, HTMLElement>;
+}
+
+export interface SidebarScanResult {
+  readonly sidebarReady: boolean;
+  readonly convs: FlaggedConversation[];
+}
+
+export interface ScopedObserverHandle {
+  disconnect(): void;
+}
+
+function collectTextExcluding(node: Node, excludedSelector: string): string {
+  if (node.nodeType === 3) {
+    return node.textContent ?? '';
+  }
+  if (node.nodeType !== 1) {
+    return '';
+  }
+  const el = node as Element;
+  if (el.matches(excludedSelector)) {
+    return '';
+  }
+  let output = '';
+  for (const child of Array.from(el.childNodes)) {
+    output += collectTextExcluding(child, excludedSelector);
+  }
+  return output;
+}
+
+export function normalizeButtonText(el: Element): string {
+  let raw = '';
+  for (const child of Array.from(el.childNodes)) {
+    raw += collectTextExcluding(child, IGNORED_BUTTON_CHILD_SELECTOR);
+  }
+  return normalizeText(raw);
+}
+
+export function extractCardText(card: Element): string {
+  const header = card.querySelector('[data-test-id="header"]');
+  const body = card.querySelector('[data-test-id="body"]');
+  if (header !== null || body !== null) {
+    const parts: string[] = [];
+    if (header !== null) {
+      const text = normalizeText(header.textContent ?? '');
+      if (text.length > 0) {
+        parts.push(text);
+      }
+    }
+    if (body !== null) {
+      const text = normalizeText(body.textContent ?? '');
+      if (text.length > 0) {
+        parts.push(text);
+      }
+    }
+    if (parts.length > 0) {
+      return parts.join(' ');
+    }
+  }
+  return normalizeText(card.textContent ?? '');
+}
+
+export function isButtonDisabled(el: Element): boolean {
+  if ((el as HTMLButtonElement).disabled || el.hasAttribute('disabled')) {
+    return true;
+  }
+  if (el.getAttribute('aria-disabled') === 'true') {
+    return true;
+  }
+  if (el.closest('[inert]') !== null) {
+    return true;
+  }
+  if (el.closest('gem-button.gem-button-disabled') !== null) {
+    return true;
+  }
+  return false;
+}
+
+export function isElementVisible(el: Element, win: Window, hiddenDocument: boolean): boolean {
+  const ownStyle = win.getComputedStyle(el);
+  if (
+    ownStyle.display === 'none' ||
+    ownStyle.visibility === 'hidden' ||
+    ownStyle.opacity === '0' ||
+    ownStyle.pointerEvents === 'none'
+  ) {
+    return false;
+  }
+
+  let ancestor: Element | null = el.parentElement;
+  while (ancestor !== null) {
+    const ancestorStyle = win.getComputedStyle(ancestor);
+    if (ancestorStyle.display === 'none' || ancestorStyle.opacity === '0') {
+      return false;
+    }
+    ancestor = ancestor.parentElement;
+  }
+
+  if (!hiddenDocument) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export function scanConfirmationCards(doc: Document, win?: Window): ScannedCard[] {
+  const resolvedWin = win ?? doc.defaultView;
+  const hiddenDocument = doc.hidden;
+  const cards = doc.querySelectorAll(PRIMARY_CARD_SELECTOR);
+  const results: ScannedCard[] = [];
+
+  for (const card of Array.from(cards)) {
+    if (
+      card.matches(EXCLUDED_QUESTION_SELECTOR) ||
+      card.closest(EXCLUDED_QUESTION_SELECTOR) !== null ||
+      card.querySelector(EXCLUDED_QUESTION_SELECTOR) !== null
+    ) {
+      continue;
+    }
+
+    const buttonNodes = card.querySelectorAll('button, [role="button"]');
+    const candidates: ButtonCandidate[] = [];
+    const elementMap = new Map<string, HTMLElement>();
+
+    let index = 0;
+    for (const btn of Array.from(buttonNodes)) {
+      const id = `btn-${index}`;
+      index += 1;
+      const htmlBtn = btn as HTMLElement;
+      const rawText = normalizeButtonText(btn);
+      const disabled = isButtonDisabled(btn);
+      const visible =
+        resolvedWin !== null ? isElementVisible(btn, resolvedWin, hiddenDocument) : true;
+      candidates.push({ id, rawText, disabled, visible });
+      elementMap.set(id, htmlBtn);
+    }
+
+    results.push({
+      card,
+      containerText: extractCardText(card),
+      candidates,
+      elementMap,
+    });
+  }
+
+  return results;
+}
+
+function extractTitleFromConversationItem(item: Element, anchor: Element | null): string {
+  const titleEl = item.querySelector('.conversation-title, [data-test-id="conversation-title"]');
+  if (titleEl !== null) {
+    return normalizeText(titleEl.textContent ?? '');
+  }
+  const source = anchor ?? item;
+  let raw = '';
+  for (const child of Array.from(source.childNodes)) {
+    raw += collectTextExcluding(child, IGNORED_TITLE_CHILD_SELECTOR);
+  }
+  return normalizeText(raw);
+}
+
+function extractConvIdFromParsedUrl(parsed: URL, origin: string): string | null {
+  if (origin === DEFAULT_ORIGIN) {
+    return extractConversationIdFromUrl(parsed.href);
+  }
+  const match = CONVERSATION_PATH_RE.exec(parsed.pathname);
+  const rawId = match?.[1];
+  if (!rawId) {
+    return null;
+  }
+  const normalized = rawId.replace(/^c_/, '');
+  return normalized.length > 0 ? normalized : null;
+}
+
+export function extractConversationInfo(item: Element, origin: string): FlaggedConversation | null {
+  const anchor = item.tagName.toUpperCase() === 'A' ? item : item.querySelector('a[href]');
+  const href = anchor?.getAttribute('href')?.trim() ?? '';
+  const rawDataId =
+    item.getAttribute('data-conversation-id') ??
+    anchor?.getAttribute('data-conversation-id') ??
+    null;
+  const dataConvId = rawDataId !== null ? rawDataId.replace(/^c_/, '').trim() : '';
+
+  if (href.length > 0) {
+    let parsed: URL;
+    try {
+      parsed = new URL(href, origin);
+    } catch {
+      return null;
+    }
+    if (parsed.origin !== origin) {
+      return null;
+    }
+    const urlConvId = extractConvIdFromParsedUrl(parsed, origin);
+    const convId = urlConvId ?? (dataConvId.length > 0 ? dataConvId : null);
+    if (convId === null) {
+      return null;
+    }
+    const title = extractTitleFromConversationItem(item, anchor);
+    return {
+      convId,
+      url: parsed.href,
+      title,
+    };
+  }
+
+  if (dataConvId.length === 0) {
+    return null;
+  }
+
+  let fallbackUrl: URL;
+  try {
+    fallbackUrl = new URL(`/app/${dataConvId}`, origin);
+  } catch {
+    return null;
+  }
+  if (fallbackUrl.origin !== origin) {
+    return null;
+  }
+
+  return {
+    convId: dataConvId,
+    url: fallbackUrl.href,
+    title: extractTitleFromConversationItem(item, anchor),
+  };
+}
+
+function collectElementTokens(el: Element): string[] {
+  const tokens: string[] = [];
+  for (const cls of Array.from(el.classList)) {
+    tokens.push(cls.toLowerCase());
+  }
+  const fontIcon = el.getAttribute('fonticon');
+  if (fontIcon) {
+    tokens.push(fontIcon.trim().toLowerCase());
+  }
+  const matIconName = el.getAttribute('data-mat-icon-name');
+  if (matIconName) {
+    tokens.push(matIconName.trim().toLowerCase());
+  }
+  const text = normalizeText(el.textContent ?? '').toLowerCase();
+  if (text.length > 0) {
+    for (const part of text.split(/\s+/)) {
+      if (part.length > 0) {
+        tokens.push(part);
+      }
+    }
+  }
+  return tokens;
+}
+
+function hasAnyToken(tokens: readonly string[], set: ReadonlySet<string>): boolean {
+  for (const token of tokens) {
+    if (set.has(token)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isBadgeWaitingForUser(badge: Element): boolean {
+  const badgeClasses = Array.from(badge.classList).map((cls) => cls.toLowerCase());
+  if (hasAnyToken(badgeClasses, SPINNING_TOKENS) || hasAnyToken(badgeClasses, COMPLETED_TOKENS)) {
+    return false;
+  }
+
+  const icons = Array.from(badge.querySelectorAll('gem-icon, mat-icon')).filter(
+    (icon) => icon.closest('button[aria-haspopup="menu"]') === null,
+  );
+  if (icons.length === 0) {
+    return false;
+  }
+
+  let hasWaitingIcon = false;
+  for (const icon of icons) {
+    const tokens = collectElementTokens(icon);
+    if (
+      hasAnyToken(tokens, SPINNING_TOKENS) ||
+      hasAnyToken(tokens, COMPLETED_TOKENS) ||
+      hasAnyToken(tokens, MENU_ICON_TOKENS)
+    ) {
+      continue;
+    }
+    hasWaitingIcon = true;
+  }
+
+  return hasWaitingIcon;
+}
+
+export function scanSidebarFlaggedConvs(doc: Document, origin?: string): SidebarScanResult {
+  const docOrigin = doc.defaultView?.location?.origin;
+  const resolvedOrigin = origin ?? (docOrigin && docOrigin !== 'null' ? docOrigin : DEFAULT_ORIGIN);
+
+  const items = Array.from(doc.querySelectorAll('[data-test-id="conversation"]'));
+  if (items.length === 0) {
+    return { sidebarReady: false, convs: [] };
+  }
+
+  let renderedCount = 0;
+  for (const item of items) {
+    const hasAnchor =
+      item.tagName.toUpperCase() === 'A'
+        ? item.hasAttribute('href')
+        : item.querySelector('a[href]') !== null;
+    if (hasAnchor) {
+      renderedCount += 1;
+    }
+  }
+
+  if (renderedCount === 0) {
+    return { sidebarReady: false, convs: [] };
+  }
+
+  const convs: FlaggedConversation[] = [];
+  const seenIds = new Set<string>();
+
+  for (const item of items) {
+    const badges = Array.from(item.querySelectorAll('remy-goal-status-badge'));
+    const isFlagged = badges.some((badge) => isBadgeWaitingForUser(badge));
+    if (!isFlagged) {
+      continue;
+    }
+
+    const info = extractConversationInfo(item, resolvedOrigin);
+    if (info === null || isEmptyTaskTitle(info.title) || seenIds.has(info.convId)) {
+      continue;
+    }
+    seenIds.add(info.convId);
+    convs.push(info);
+  }
+
+  return { sidebarReady: true, convs };
+}
+
+function isIgnoredMutationTarget(target: Node): boolean {
+  const el = target.nodeType === 1 ? (target as Element) : target.parentElement;
+  return el !== null && el.closest(IGNORED_MUTATION_ANCESTOR_SELECTOR) !== null;
+}
+
+export function createScopedObserver(
+  doc: Document,
+  onMutation: () => void,
+  throttleMs = 120,
+): ScopedObserverHandle {
+  const ObserverCtor = doc.defaultView?.MutationObserver ?? globalThis.MutationObserver;
+  let disconnected = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let scopedAttached = false;
+
+  const scheduleCallback = (): void => {
+    if (disconnected) {
+      return;
+    }
+    if (throttleMs <= 0) {
+      onMutation();
+      return;
+    }
+    if (timer !== null) {
+      return;
+    }
+    timer = setTimeout(() => {
+      timer = null;
+      if (!disconnected) {
+        onMutation();
+      }
+    }, throttleMs);
+  };
+
+  const scopedObserver = new ObserverCtor((records) => {
+    if (disconnected) {
+      return;
+    }
+    if (records.some((record) => !isIgnoredMutationTarget(record.target))) {
+      scheduleCallback();
+    }
+  });
+
+  const scopedOptions: MutationObserverInit = {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['disabled', 'aria-disabled', 'inert', 'aria-busy'],
+  };
+
+  let rootObserver: MutationObserver | null = null;
+
+  const tryAttachScoped = (): boolean => {
+    if (scopedAttached) {
+      return true;
+    }
+    const chatEl = doc.querySelector(CHAT_CONTAINER_SELECTOR);
+    const sidebarEl = doc.querySelector(SIDEBAR_CONTAINER_SELECTOR);
+    if (chatEl === null || sidebarEl === null) {
+      return false;
+    }
+    if (rootObserver !== null) {
+      rootObserver.disconnect();
+      rootObserver = null;
+    }
+    scopedObserver.observe(chatEl, scopedOptions);
+    if (sidebarEl !== chatEl) {
+      scopedObserver.observe(sidebarEl, scopedOptions);
+    }
+    scopedAttached = true;
+    return true;
+  };
+
+  if (!tryAttachScoped() && doc.documentElement !== null) {
+    rootObserver = new ObserverCtor((records) => {
+      if (disconnected) {
+        return;
+      }
+      tryAttachScoped();
+      if (records.some((record) => !isIgnoredMutationTarget(record.target))) {
+        scheduleCallback();
+      }
+    });
+    rootObserver.observe(doc.documentElement, { childList: true, subtree: true });
+  }
+
+  return {
+    disconnect(): void {
+      disconnected = true;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (rootObserver !== null) {
+        rootObserver.disconnect();
+        rootObserver = null;
+      }
+      scopedObserver.disconnect();
+    },
+  };
+}
