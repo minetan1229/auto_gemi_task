@@ -53,6 +53,7 @@ interface FlaggedConvsResponse {
 
 const DEFAULT_SIDEBAR_THROTTLE_MS = 1_500;
 const DEFAULT_TICK_INTERVAL_MS = 1_500;
+const MAZIQC_POLL_INTERVAL_MS = 15_000;
 const ACCOUNT_PREFIX_RE = /^(\/u\/\d+)(?:\/|$)/;
 
 function buildFlagSignature(convIds: readonly string[], sidebarReady: boolean): string {
@@ -79,6 +80,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
   let lastAutoApproveRespCount = 0;
   let hasUserInteracted = false;
   let lastSidebarScanAt = 0;
+  let lastNetPollAt = 0;
   let lastFlagSignature: string | null = null;
   let actedSinceLastHeartbeat = false;
   let observer: ScopedObserverHandle | null = null;
@@ -307,11 +309,27 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     }
   }
 
+  function triggerMaZiqcPollIfDue(timestamp: number): void {
+    if (timestamp - lastNetPollAt < MAZIQC_POLL_INTERVAL_MS) {
+      return;
+    }
+    lastNetPollAt = timestamp;
+    try {
+      deps.win.postMessage(
+        { source: 'agt-content', kind: 'poll-maziqc' },
+        deps.win.location.origin,
+      );
+    } catch {
+      void 0;
+    }
+  }
+
   async function processSidebarPatrol(): Promise<void> {
     if (isAutoTab || !settings.enabled || !settings.patrolEnabled) {
       return;
     }
     const timestamp = now();
+    triggerMaZiqcPollIfDue(timestamp);
     if (timestamp - lastSidebarScanAt < sidebarThrottleMs) {
       return;
     }

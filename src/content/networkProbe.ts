@@ -1,16 +1,32 @@
 import {
+  type MaZiqcSnapshotEntry,
+  type ParsedConversationMeta,
   analyzeNetworkPayload,
+  detectMaZiqcDeltas,
   extractRpcIdsFromUrl,
   isGeminiDataEndpoint,
 } from '../domain/networkSignalParser';
 
 const PROBE_FLAG = '__agtNetProbeInstalled';
 const PROBE_SOURCE = 'agt-net-probe';
+const CONTENT_SOURCE = 'agt-content';
 const MAX_STREAM_BUFFER_CHARS = 1_500_000;
+const PASSIVE_MAZIQC_FRESH_MS = 12_000;
+const MAZIQC_ERROR_BACKOFF_MS = 300_000;
+const MAX_BASELINE_ENTRIES = 200;
+const ACCOUNT_PREFIX_RE = /^(\/u\/\d+)(?:\/|$)/;
+const MAZIQC_FREQ_PAYLOAD = '[[["MaZiqc","[13,null,[0,null,1]]",null,"generic"]]]';
+
+interface WizGlobalData {
+  readonly SNlM0e?: unknown;
+  readonly cfb2h?: unknown;
+  readonly FdrFJe?: unknown;
+}
 
 interface ProbeWindow extends Window {
   [PROBE_FLAG]?: boolean;
   XMLHttpRequest?: typeof XMLHttpRequest;
+  WIZ_global_data?: WizGlobalData;
 }
 
 export interface NetworkSignalMessage {
@@ -35,6 +51,14 @@ interface StreamTracker {
   finish(): void;
 }
 
+interface ProbeState {
+  readonly baseline: Map<string, MaZiqcSnapshotEntry>;
+  lastMaZiqcSeenAt: number;
+  pollInFlight: boolean;
+  pollBackoffUntil: number;
+  reqSeq: number;
+}
+
 function resolveRequestUrl(input: RequestInfo | URL): string {
   if (typeof input === 'string') {
     return input;
@@ -53,7 +77,35 @@ function postToWindow(win: Window, message: NetworkSignalMessage | NetworkTeleme
   }
 }
 
-function createResponseStreamTracker(win: Window, url: string): StreamTracker {
+function updateBaseline(
+  baseline: Map<string, MaZiqcSnapshotEntry>,
+  convs: readonly ParsedConversationMeta[],
+): void {
+  for (const meta of convs) {
+    baseline.set(meta.convId, {
+      updatedSec: meta.updatedSec,
+      tailSig: meta.tailSig,
+    });
+  }
+  if (baseline.size > MAX_BASELINE_ENTRIES) {
+    const excess = baseline.size - MAX_BASELINE_ENTRIES;
+    let removed = 0;
+    for (const key of baseline.keys()) {
+      baseline.delete(key);
+      removed += 1;
+      if (removed >= excess) {
+        break;
+      }
+    }
+  }
+}
+
+function createResponseStreamTracker(
+  win: Window,
+  url: string,
+  state: ProbeState,
+  nowFn: () => number,
+): StreamTracker {
   const urlRpcIds = extractRpcIdsFromUrl(url, win.location.origin);
   let pending = '';
   let totalFrames = 0;
@@ -61,6 +113,33 @@ function createResponseStreamTracker(win: Window, url: string): StreamTracker {
   const emittedConvIds = new Set<string>();
   const detectedRpcIds = new Set<string>();
   const knownTitles: Record<string, string> = {};
+
+  const emitConvIds = (
+    ids: readonly string[],
+    rpcLabel: string,
+    extraTitles?: Readonly<Record<string, string>>,
+  ): void => {
+    const fresh = ids.filter((id) => !emittedConvIds.has(id));
+    if (fresh.length === 0) {
+      return;
+    }
+    for (const id of fresh) {
+      emittedConvIds.add(id);
+    }
+    const titles: Record<string, string> = {};
+    let hasTitles = false;
+    for (const id of fresh) {
+      const title = extraTitles?.[id] ?? knownTitles[id];
+      if (title) {
+        titles[id] = title;
+        hasTitles = true;
+      }
+    }
+    const signal: NetworkSignalMessage = hasTitles
+      ? { source: PROBE_SOURCE, convIds: fresh, titles, rpcids: rpcLabel }
+      : { source: PROBE_SOURCE, convIds: fresh, rpcids: rpcLabel };
+    postToWindow(win, signal);
+  };
 
   const processSegment = (segment: string): void => {
     if (!segment.trim()) {
@@ -76,29 +155,33 @@ function createResponseStreamTracker(win: Window, url: string): StreamTracker {
       knownTitles[meta.convId] = meta.title;
     }
 
-    const freshWaiting = analysis.waitingConvIds.filter((id) => !emittedConvIds.has(id));
-    if (freshWaiting.length === 0) {
-      return;
-    }
-    for (const id of freshWaiting) {
-      emittedConvIds.add(id);
+    const baseRpc = urlRpcIds || Array.from(detectedRpcIds).join(',').slice(0, 64);
+
+    if (analysis.waitingConvIds.length > 0) {
+      emitConvIds(analysis.waitingConvIds, baseRpc);
     }
 
-    const titles: Record<string, string> = {};
-    let hasTitles = false;
-    for (const id of freshWaiting) {
-      const title = knownTitles[id];
-      if (title) {
-        titles[id] = title;
-        hasTitles = true;
+    if (analysis.conversations.length > 0) {
+      const nowMs = nowFn();
+      state.lastMaZiqcSeenAt = nowMs;
+      const deltas = detectMaZiqcDeltas(
+        state.baseline,
+        analysis.conversations,
+        Math.floor(nowMs / 1_000),
+      );
+      updateBaseline(state.baseline, analysis.conversations);
+      if (deltas.length > 0) {
+        const deltaTitles: Record<string, string> = {};
+        for (const d of deltas) {
+          deltaTitles[d.convId] = d.title;
+        }
+        emitConvIds(
+          deltas.map((d) => d.convId),
+          `${baseRpc || 'MaZiqc'}:delta`,
+          deltaTitles,
+        );
       }
     }
-
-    const rpcids = urlRpcIds || Array.from(detectedRpcIds).join(',').slice(0, 64);
-    const signal: NetworkSignalMessage = hasTitles
-      ? { source: PROBE_SOURCE, convIds: freshWaiting, titles, rpcids }
-      : { source: PROBE_SOURCE, convIds: freshWaiting, rpcids };
-    postToWindow(win, signal);
   };
 
   return {
@@ -139,12 +222,18 @@ function createResponseStreamTracker(win: Window, url: string): StreamTracker {
   };
 }
 
-async function consumeFetchResponse(win: Window, url: string, response: Response): Promise<void> {
+async function consumeFetchResponse(
+  win: Window,
+  url: string,
+  response: Response,
+  state: ProbeState,
+  nowFn: () => number,
+): Promise<void> {
   if (!response || typeof response.clone !== 'function') {
     return;
   }
   const cloned = response.clone();
-  const tracker = createResponseStreamTracker(win, url);
+  const tracker = createResponseStreamTracker(win, url, state, nowFn);
 
   if (cloned.body && typeof cloned.body.getReader === 'function') {
     const reader = cloned.body.getReader();
@@ -176,12 +265,94 @@ async function consumeFetchResponse(win: Window, url: string, response: Response
   }
 }
 
-export function installNetworkProbe(win: Window): boolean {
+function readWizTokens(win: ProbeWindow): { at: string; bl: string; fsid: string } | null {
+  const wiz = win.WIZ_global_data;
+  if (!wiz || typeof wiz !== 'object') {
+    return null;
+  }
+  const at = typeof wiz.SNlM0e === 'string' ? wiz.SNlM0e : '';
+  const bl = typeof wiz.cfb2h === 'string' ? wiz.cfb2h : '';
+  const fsid =
+    typeof wiz.FdrFJe === 'string' || typeof wiz.FdrFJe === 'number' ? String(wiz.FdrFJe) : '';
+  if (!at || !bl) {
+    return null;
+  }
+  return { at, bl, fsid };
+}
+
+async function runSameOriginMaZiqcPoll(
+  win: ProbeWindow,
+  originalFetch: typeof window.fetch,
+  state: ProbeState,
+  nowFn: () => number,
+): Promise<void> {
+  const now = nowFn();
+  if (
+    state.pollInFlight ||
+    now < state.pollBackoffUntil ||
+    now - state.lastMaZiqcSeenAt < PASSIVE_MAZIQC_FRESH_MS
+  ) {
+    return;
+  }
+  const tokens = readWizTokens(win);
+  if (!tokens) {
+    return;
+  }
+  state.pollInFlight = true;
+  state.reqSeq += 1;
+  try {
+    const prefixMatch = ACCOUNT_PREFIX_RE.exec(win.location.pathname);
+    const accountPrefix = prefixMatch?.[1] ?? '';
+    const params = new URLSearchParams({
+      rpcids: 'MaZiqc',
+      'source-path': `${accountPrefix}/app`,
+      bl: tokens.bl,
+      _reqid: String(100_000 + state.reqSeq * 100_000),
+      rt: 'c',
+    });
+    if (tokens.fsid) {
+      params.set('f.sid', tokens.fsid);
+    }
+    const pollUrl = `${win.location.origin}${accountPrefix}/_/BardChatUi/data/batchexecute?${params.toString()}`;
+    const body = new URLSearchParams({
+      'f.req': MAZIQC_FREQ_PAYLOAD,
+      at: tokens.at,
+    }).toString();
+
+    const response = await originalFetch(pollUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded;charset=UTF-8',
+      },
+      body,
+    });
+    if (!response || (typeof response.ok === 'boolean' && !response.ok)) {
+      state.pollBackoffUntil = nowFn() + MAZIQC_ERROR_BACKOFF_MS;
+      return;
+    }
+    await consumeFetchResponse(win, pollUrl, response, state, nowFn);
+  } catch {
+    state.pollBackoffUntil = nowFn() + MAZIQC_ERROR_BACKOFF_MS;
+  } finally {
+    state.pollInFlight = false;
+  }
+}
+
+export function installNetworkProbe(win: Window, nowFn: () => number = () => Date.now()): boolean {
   const probeWin = win as ProbeWindow;
   if (probeWin[PROBE_FLAG]) {
     return false;
   }
   probeWin[PROBE_FLAG] = true;
+
+  const state: ProbeState = {
+    baseline: new Map(),
+    lastMaZiqcSeenAt: 0,
+    pollInFlight: false,
+    pollBackoffUntil: 0,
+    reqSeq: 0,
+  };
 
   const originalFetch = win.fetch?.bind(win);
   if (originalFetch) {
@@ -190,11 +361,21 @@ export function installNetworkProbe(win: Window): boolean {
       const resultPromise = originalFetch(input, init);
       if (isGeminiDataEndpoint(url, win.location.origin)) {
         void resultPromise
-          .then((response) => consumeFetchResponse(win, url, response))
+          .then((response) => consumeFetchResponse(win, url, response, state, nowFn))
           .catch(() => undefined);
       }
       return resultPromise;
     };
+
+    win.addEventListener('message', (event: MessageEvent) => {
+      if (event.source !== win || event.origin !== win.location.origin) {
+        return;
+      }
+      const data = event.data as { source?: unknown; kind?: unknown } | null;
+      if (data?.source === CONTENT_SOURCE && data.kind === 'poll-maziqc') {
+        void runSameOriginMaZiqcPoll(probeWin, originalFetch, state, nowFn);
+      }
+    });
   }
 
   const XhrCtor = probeWin.XMLHttpRequest;
@@ -227,7 +408,7 @@ export function installNetworkProbe(win: Window): boolean {
     ): void {
       const url = xhrUrls.get(this) ?? '';
       if (isGeminiDataEndpoint(url, win.location.origin)) {
-        const tracker = createResponseStreamTracker(win, url);
+        const tracker = createResponseStreamTracker(win, url, state, nowFn);
         let processedLength = 0;
 
         const readIncremental = (): void => {

@@ -19,6 +19,8 @@ const LOCAL_WINDOW_CHARS = 700;
 const MAX_WALK_DEPTH = 14;
 const MAX_WALK_NODES = 8_000;
 const MIN_EPOCH_SEC = 1_600_000_000;
+const RECENT_NEW_CONV_WINDOW_SEC = 120;
+const MAX_DELTA_BATCH = 3;
 
 export interface WrbFrame {
   readonly rpcId: string;
@@ -30,6 +32,12 @@ export interface ParsedConversationMeta {
   readonly convId: string;
   readonly title: string;
   readonly updatedSec: number | null;
+  readonly tailSig: string;
+}
+
+export interface MaZiqcSnapshotEntry {
+  readonly updatedSec: number | null;
+  readonly tailSig: string;
 }
 
 export interface NetworkPayloadAnalysis {
@@ -139,6 +147,17 @@ function extractEpochSecFromTuple(tuple: readonly unknown[]): number | null {
   return null;
 }
 
+function buildTailSignature(tuple: readonly unknown[]): string {
+  if (tuple.length <= 6) {
+    return '';
+  }
+  try {
+    return JSON.stringify(tuple.slice(6)).slice(0, 128);
+  } catch {
+    return '';
+  }
+}
+
 export function extractMaZiqcConversations(payload: unknown): ParsedConversationMeta[] {
   if (!Array.isArray(payload)) {
     return [];
@@ -161,7 +180,8 @@ export function extractMaZiqcConversations(payload: unknown): ParsedConversation
         const title =
           typeof node[1] === 'string' && node[1].trim().length > 0 ? node[1].trim() : convId;
         const updatedSec = extractEpochSecFromTuple(node);
-        results.push({ convId, title, updatedSec });
+        const tailSig = buildTailSignature(node);
+        results.push({ convId, title, updatedSec, tailSig });
         return;
       }
     }
@@ -175,6 +195,39 @@ export function extractMaZiqcConversations(payload: unknown): ParsedConversation
 
   visit(payload, 0);
   return results;
+}
+
+export function detectMaZiqcDeltas(
+  baseline: ReadonlyMap<string, MaZiqcSnapshotEntry>,
+  current: readonly ParsedConversationMeta[],
+  nowSec: number,
+): ParsedConversationMeta[] {
+  if (baseline.size === 0 || current.length === 0) {
+    return [];
+  }
+
+  const changed: ParsedConversationMeta[] = [];
+  for (const meta of current) {
+    const prev = baseline.get(meta.convId);
+    if (prev !== undefined) {
+      const timeAdvanced =
+        meta.updatedSec !== null && (prev.updatedSec === null || meta.updatedSec > prev.updatedSec);
+      const statusChanged = meta.tailSig !== prev.tailSig;
+      if (timeAdvanced || statusChanged) {
+        changed.push(meta);
+      }
+    } else if (
+      meta.updatedSec !== null &&
+      nowSec - meta.updatedSec >= -60 &&
+      nowSec - meta.updatedSec <= RECENT_NEW_CONV_WINDOW_SEC
+    ) {
+      changed.push(meta);
+    }
+    if (changed.length >= MAX_DELTA_BATCH) {
+      break;
+    }
+  }
+  return changed;
 }
 
 interface SubtreeScanResult {

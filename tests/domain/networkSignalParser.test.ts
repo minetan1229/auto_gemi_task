@@ -5,7 +5,9 @@ import { createServiceWorkerController } from '../../src/background/serviceWorke
 import { createContentRuntime } from '../../src/content/index';
 import { installNetworkProbe } from '../../src/content/networkProbe';
 import {
+  type MaZiqcSnapshotEntry,
   analyzeNetworkPayload,
+  detectMaZiqcDeltas,
   extractMaZiqcConversations,
   extractRpcIdsFromUrl,
   extractWaitingConvIdsFromPayload,
@@ -100,11 +102,17 @@ describe('networkSignalParser', () => {
 
     const convs = extractMaZiqcConversations(frames[0]?.payload);
     expect(convs).toEqual([
-      { convId: '07547f38df34e0a9', title: 'Self Introduction', updatedSec: 1753895203 },
+      {
+        convId: '07547f38df34e0a9',
+        title: 'Self Introduction',
+        updatedSec: 1753895203,
+        tailSig: '[null,null,null,1]',
+      },
       {
         convId: '0b2e2a7957f1b935',
         title: 'Greeting and Introduction',
         updatedSec: 1759125163,
+        tailSig: '[null,null,null,1]',
       },
     ]);
 
@@ -113,6 +121,29 @@ describe('networkSignalParser', () => {
     expect(analysis.rpcIds).toEqual(['MaZiqc']);
     expect(analysis.conversations).toHaveLength(2);
     expect(analysis.waitingConvIds).toEqual([]);
+  });
+
+  it('detects MaZiqc deltas when updatedSec advances, tailSig flips, or a recent new conv appears', () => {
+    const emptyBaseline = new Map<string, MaZiqcSnapshotEntry>();
+    const initial = [
+      { convId: 'conv11111111', title: 'Chat A', updatedSec: 1_760_000_000, tailSig: '[1]' },
+      { convId: 'conv22222222', title: 'Chat B', updatedSec: 1_760_000_000, tailSig: '[1]' },
+    ];
+    expect(detectMaZiqcDeltas(emptyBaseline, initial, 1_760_000_100)).toEqual([]);
+
+    const baseline = new Map<string, MaZiqcSnapshotEntry>([
+      ['conv11111111', { updatedSec: 1_760_000_000, tailSig: '[1]' }],
+      ['conv22222222', { updatedSec: 1_760_000_000, tailSig: '[1]' }],
+    ]);
+
+    const next = [
+      { convId: 'conv11111111', title: 'Chat A', updatedSec: 1_760_000_000, tailSig: '[2]' },
+      { convId: 'conv22222222', title: 'Chat B', updatedSec: 1_760_000_050, tailSig: '[1]' },
+      { convId: 'conv33333333', title: 'Brand New', updatedSec: 1_760_000_090, tailSig: '[1]' },
+      { convId: 'conv44444444', title: 'Old Page', updatedSec: 1_750_000_000, tailSig: '[1]' },
+    ];
+    const deltas = detectMaZiqcDeltas(baseline, next, 1_760_000_100);
+    expect(deltas.map((d) => d.convId)).toEqual(['conv11111111', 'conv22222222', 'conv33333333']);
   });
 
   it('extracts waiting conversation IDs from structured wrb.fr frames and raw fallback', () => {
@@ -247,6 +278,107 @@ describe('networkSignalParser', () => {
 
     const rpcDebug = sentToSw.find((m) => m.type === 'LOG_DEBUG' && m.entry.event === 'NET_RPC');
     expect(rpcDebug).toBeDefined();
+    runtime.stop();
+  });
+
+  it('polls same-origin MaZiqc with WIZ_global_data and flags background conv on jspb status delta', async () => {
+    const dom = new JSDOM('<html lang="da"><body><chat-window></chat-window></body></html>', {
+      url: 'https://gemini.google.com/u/2/app/active000000',
+    });
+    const win = dom.window as Window &
+      typeof globalThis & {
+        WIZ_global_data?: Record<string, string>;
+      };
+    const doc = win.document;
+    win.WIZ_global_data = {
+      SNlM0e: 'xsrf-token-123',
+      cfb2h: 'boq_assistant-bard-web-server_20261201.01_p0',
+      FdrFJe: '9876543210',
+    };
+
+    win.postMessage = ((msg: unknown, targetOrigin: string) => {
+      win.dispatchEvent(
+        new win.MessageEvent('message', {
+          data: msg,
+          origin: targetOrigin,
+          source: win,
+        }),
+      );
+    }) as typeof win.postMessage;
+
+    let pollCount = 0;
+    const fetchMock = vi.fn(async () => {
+      pollCount += 1;
+      const statusInt = pollCount === 1 ? 1 : 2;
+      const line = buildWrbLine('MaZiqc', [
+        null,
+        null,
+        [
+          [
+            'c_bgchat999999',
+            'Background Task',
+            null,
+            null,
+            null,
+            [1760000000, 0],
+            null,
+            null,
+            null,
+            statusInt,
+          ],
+        ],
+      ]);
+      const payload = `)]}'\n${line.length}\n${line}`;
+      return {
+        ok: true,
+        clone: () => ({
+          text: async () => payload,
+        }),
+      };
+    });
+    win.fetch = fetchMock as unknown as typeof win.fetch;
+
+    let clockMs = 20_000;
+    installNetworkProbe(win, () => clockMs);
+
+    const sentToSw: RuntimeMessage[] = [];
+    const runtime = createContentRuntime({
+      doc,
+      win,
+      now: () => clockMs,
+      tickIntervalMs: 60_000,
+      getSettings: async () => DEFAULT_SETTINGS,
+      sendMessage: async (msg) => {
+        sentToSw.push(msg);
+        if (msg.type === 'IS_AUTO_TAB') {
+          return { isAutoTab: false, convId: null };
+        }
+        return undefined;
+      },
+    });
+
+    await runtime.start();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sentToSw.some((m) => m.type === 'NET_FLAGGED_CONVS')).toBe(false);
+
+    clockMs += 16_000;
+    await runtime.runCycle();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const netMsg = sentToSw.find((m) => m.type === 'NET_FLAGGED_CONVS');
+    expect(netMsg).toEqual({
+      type: 'NET_FLAGGED_CONVS',
+      rpcids: 'MaZiqc:delta',
+      convs: [
+        {
+          convId: 'bgchat999999',
+          url: 'https://gemini.google.com/u/2/app/bgchat999999',
+          title: 'Background Task',
+        },
+      ],
+    });
     runtime.stop();
   });
 
