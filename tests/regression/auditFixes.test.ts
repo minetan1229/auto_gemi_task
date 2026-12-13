@@ -436,7 +436,7 @@ describe('audit regression fixes', () => {
       ],
       openConvIds: new Set(),
       sidebarReady: true,
-      now: 11_000,
+      now: 10_400,
     });
     expect(result2.toOpen).toBeNull();
     expect(result2.throttled).toBe(true);

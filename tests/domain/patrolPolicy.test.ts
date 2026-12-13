@@ -35,8 +35,8 @@ describe('patrolPolicy constants', () => {
   it('exposes expected policy timing and cap constants', () => {
     expect(MUTE_BACKOFF_MS).toEqual([5 * 60_000, 30 * 60_000, 24 * 60 * 60_000]);
     expect(DOM_READY_NO_ACTION_MS).toBe(8_000);
-    expect(RECENT_OPEN_COOLDOWN_MS).toBe(90_000);
-    expect(TAB_OPEN_MIN_INTERVAL_MS).toBe(2_500);
+    expect(RECENT_OPEN_COOLDOWN_MS).toBe(15_000);
+    expect(TAB_OPEN_MIN_INTERVAL_MS).toBe(800);
     expect(IDLE_CLOSE_AFTER_ACTIVITY_MS).toBe(15_000);
     expect(IDLE_CLOSE_NO_ACTIVITY_MS).toBe(28_000);
     expect(MAX_SESSION_MAP_ENTRIES).toBe(200);
@@ -238,7 +238,7 @@ describe('reconcileFlaggedConversations', () => {
       autoTabs: { '99': autoTab },
       latchedFlags: { latched: now - 10_000 },
       recentOpened: {
-        recent: now - 30_000,
+        recent: now - 5_000,
         expiredRecent: now - RECENT_OPEN_COOLDOWN_MS - 1_000,
       },
       lastTabOpenedAt: now - 10_000,

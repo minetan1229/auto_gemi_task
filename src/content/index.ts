@@ -51,9 +51,9 @@ interface FlaggedConvsResponse {
   readonly hasMore?: boolean;
 }
 
-const DEFAULT_SIDEBAR_THROTTLE_MS = 1_500;
+const DEFAULT_SIDEBAR_THROTTLE_MS = 300;
 const DEFAULT_TICK_INTERVAL_MS = 1_500;
-const MAZIQC_POLL_INTERVAL_MS = 15_000;
+const MAZIQC_POLL_INTERVAL_MS = 8_000;
 const ACCOUNT_PREFIX_RE = /^(\/u\/\d+)(?:\/|$)/;
 
 function buildFlagSignature(convIds: readonly string[], sidebarReady: boolean): string {

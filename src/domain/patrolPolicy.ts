@@ -7,8 +7,8 @@ import type {
 
 export const MUTE_BACKOFF_MS = [5 * 60_000, 30 * 60_000, 24 * 60 * 60_000] as const;
 export const DOM_READY_NO_ACTION_MS = 8_000;
-export const RECENT_OPEN_COOLDOWN_MS = 90_000;
-export const TAB_OPEN_MIN_INTERVAL_MS = 2_500;
+export const RECENT_OPEN_COOLDOWN_MS = 15_000;
+export const TAB_OPEN_MIN_INTERVAL_MS = 800;
 export const IDLE_CLOSE_AFTER_ACTIVITY_MS = 15_000;
 export const IDLE_CLOSE_NO_ACTIVITY_MS = 28_000;
 export const MAX_SESSION_MAP_ENTRIES = 200;
