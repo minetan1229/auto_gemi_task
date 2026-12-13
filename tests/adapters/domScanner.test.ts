@@ -317,3 +317,66 @@ describe('createScopedObserver', () => {
     expect(onMutation).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('v2.1.0 resilient DOM detection', () => {
+  it('falls back to structural dialog/message button pairs when primary confirmation tag is absent', () => {
+    const dom = createDom(`
+      <mat-dialog-container>
+        <div>Vil du tillade dette værktøj?</div>
+        <div class="actions">
+          <button>Afvis</button>
+          <button>Tillad</button>
+        </div>
+      </mat-dialog-container>
+    `);
+    for (const btn of Array.from(dom.window.document.querySelectorAll('button'))) {
+      btn.getBoundingClientRect = () =>
+        ({ width: 80, height: 32, top: 0, left: 0, right: 80, bottom: 32 }) as DOMRect;
+    }
+    const cards = scanConfirmationCards(dom.window.document, dom.window);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.candidates.map((c) => c.rawText)).toEqual(['Afvis', 'Tillad']);
+  });
+
+  it('ignores historical disabled remy-confirmation-card-v2 cards nested inside message-content', () => {
+    const dom = createDom(`
+      <model-response>
+        <message-content>
+          <remy-confirmation-card-v2>
+            <div data-test-id="header">Old Approved Tool</div>
+            <button disabled>Allow</button>
+            <button disabled>Deny</button>
+          </remy-confirmation-card-v2>
+          <remy-confirmation-card-v2>
+            <div data-test-id="header">Active Tool</div>
+            <button>Allow</button>
+            <button>Deny</button>
+          </remy-confirmation-card-v2>
+        </message-content>
+      </model-response>
+    `);
+    for (const btn of Array.from(dom.window.document.querySelectorAll('button'))) {
+      btn.getBoundingClientRect = () =>
+        ({ width: 80, height: 32, top: 0, left: 0, right: 80, bottom: 32 }) as DOMRect;
+    }
+    const cards = scanConfirmationCards(dom.window.document, dom.window);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.containerText).toBe('Active Tool');
+  });
+
+  it('detects direct red-flag icons on sidebar conversations without goal-status-badge wrapper', () => {
+    const dom = createDom(`
+      <div data-test-id="conversation">
+        <a href="/app/flagdirect1"><span class="conversation-title">Flagged Chat</span></a>
+        <mat-icon fonticon="flag"></mat-icon>
+      </div>
+      <div data-test-id="conversation">
+        <a href="/app/normalchat1"><span class="conversation-title">Normal Chat</span></a>
+        <mat-icon fonticon="chat_bubble"></mat-icon>
+      </div>
+    `);
+    const result = scanSidebarFlaggedConvs(dom.window.document, GEMINI_ORIGIN);
+    expect(result.sidebarReady).toBe(true);
+    expect(result.convs.map((c) => c.convId)).toEqual(['flagdirect1']);
+  });
+});

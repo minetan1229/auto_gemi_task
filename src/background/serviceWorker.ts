@@ -8,7 +8,6 @@ import {
   findTabsDueToClose,
   pruneSessionState,
   reconcileFlaggedConversations,
-  reconcileNetworkFlaggedConversations,
 } from '../domain/patrolPolicy';
 import type {
   ApprovalLogEntry,
@@ -241,82 +240,6 @@ export function createServiceWorkerController(deps: ServiceWorkerDeps): ServiceW
               source: 'sw',
               event: 'TAB_OPENED',
               detail: `conv=${toOpen.convId} tabId=${createdTab.id} hasMore=${Boolean(hasMore)}`,
-            });
-          }
-
-          return {
-            opened: true,
-            tabId: createdTab.id,
-            convId: toOpen.convId,
-            throttled: false,
-            hasMore: Boolean(hasMore),
-          };
-        });
-
-      case 'NET_FLAGGED_CONVS':
-        return enqueue(async () => {
-          const settings = await deps.storage.getSettings();
-          if (!settings.enabled || !settings.patrolEnabled) {
-            return { opened: false, throttled: false, hasMore: false };
-          }
-
-          const now = getNow();
-          const [session, mutedFlags, geminiTabs] = await Promise.all([
-            deps.storage.getSessionState(),
-            deps.storage.getMutedFlags(),
-            deps.tabs.queryGeminiTabs(),
-          ]);
-
-          const openConvIds = new Set<string>();
-          for (const tab of geminiTabs) {
-            const rawUrl = tab.url || tab.pendingUrl;
-            if (!rawUrl) {
-              continue;
-            }
-            const convId = extractConversationIdFromUrl(rawUrl);
-            if (convId !== null) {
-              openConvIds.add(convId);
-            }
-          }
-
-          const { nextState, toOpen, throttled, hasMore } = reconcileNetworkFlaggedConversations({
-            state: session,
-            mutedFlags,
-            convs: message.convs,
-            openConvIds,
-            now,
-          });
-
-          await deps.storage.setSessionState(nextState);
-
-          if (toOpen === null) {
-            if (settings.debugMode) {
-              await deps.storage.appendDebugLog({
-                ts: now,
-                source: 'sw',
-                event: 'NET_FLAGGED_CONVS',
-                detail: `rpc=${message.rpcids ?? ''} count=${message.convs.length} opened=none throttled=${Boolean(throttled)}`,
-              });
-            }
-            return { opened: false, throttled: Boolean(throttled), hasMore: Boolean(hasMore) };
-          }
-
-          const createdTab = await deps.tabs.createBackgroundTab(toOpen.url);
-          const autoTab = createAutoTabState(createdTab.id, toOpen.convId, now);
-          const updatedState: PatrolSessionState = {
-            ...nextState,
-            autoTabs: {
-              ...nextState.autoTabs,
-              [String(createdTab.id)]: autoTab,
-            },
-          };
-          await deps.storage.setSessionState(updatedState);
-          if (settings.debugMode) {
-            await deps.storage.appendDebugLog({
-              ts: now,
-              source: 'sw',
-              event: 'NET_TAB_OPENED',
-              detail: `rpc=${message.rpcids ?? ''} conv=${toOpen.convId} tabId=${createdTab.id}`,
             });
           }
 

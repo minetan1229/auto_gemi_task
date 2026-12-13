@@ -53,8 +53,6 @@ interface FlaggedConvsResponse {
 
 const DEFAULT_SIDEBAR_THROTTLE_MS = 300;
 const DEFAULT_TICK_INTERVAL_MS = 1_500;
-const MAZIQC_POLL_INTERVAL_MS = 8_000;
-const ACCOUNT_PREFIX_RE = /^(\/u\/\d+)(?:\/|$)/;
 
 function buildFlagSignature(convIds: readonly string[], sidebarReady: boolean): string {
   const sorted = [...convIds].sort();
@@ -80,7 +78,6 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
   let lastAutoApproveRespCount = 0;
   let hasUserInteracted = false;
   let lastSidebarScanAt = 0;
-  let lastNetPollAt = 0;
   let lastFlagSignature: string | null = null;
   let actedSinceLastHeartbeat = false;
   let observer: ScopedObserverHandle | null = null;
@@ -95,77 +92,6 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     if (running) {
       void runCycle();
     }
-  };
-
-  const handleWindowMessage = (event: MessageEvent): void => {
-    if (!running || event.source !== deps.win || event.origin !== deps.win.location.origin) {
-      return;
-    }
-    const payload = event.data as {
-      source?: unknown;
-      kind?: unknown;
-      convIds?: unknown;
-      titles?: unknown;
-      rpcids?: unknown;
-      frameCount?: unknown;
-      convCount?: unknown;
-      matchedCount?: unknown;
-    } | null;
-    if (!payload || payload.source !== 'agt-net-probe') {
-      return;
-    }
-
-    const rpcids = typeof payload.rpcids === 'string' ? payload.rpcids : '';
-    if (payload.kind === 'telemetry') {
-      const frames = typeof payload.frameCount === 'number' ? payload.frameCount : 0;
-      const convs = typeof payload.convCount === 'number' ? payload.convCount : 0;
-      const matched = typeof payload.matchedCount === 'number' ? payload.matchedCount : 0;
-      emitDebug('NET_RPC', `rpc=${rpcids} frames=${frames} convs=${convs} matched=${matched}`);
-      return;
-    }
-
-    if (
-      isAutoTab ||
-      !settings.enabled ||
-      !settings.patrolEnabled ||
-      !Array.isArray(payload.convIds)
-    ) {
-      return;
-    }
-    const activeConvId = currentConvId();
-    const prefixMatch = ACCOUNT_PREFIX_RE.exec(deps.win.location.pathname);
-    const accountPrefix = prefixMatch?.[1] ?? '';
-    const titleMap =
-      payload.titles && typeof payload.titles === 'object'
-        ? (payload.titles as Record<string, unknown>)
-        : null;
-    const convs = payload.convIds
-      .filter((id): id is string => typeof id === 'string' && id.length > 0 && id !== activeConvId)
-      .map((convId) => {
-        const rawTitle = titleMap?.[convId];
-        const title =
-          typeof rawTitle === 'string' && rawTitle.trim().length > 0 ? rawTitle.trim() : convId;
-        return {
-          convId,
-          url: `${deps.win.location.origin}${accountPrefix}/app/${convId}`,
-          title,
-        };
-      });
-    if (convs.length === 0) {
-      return;
-    }
-    emitDebug(
-      'NET_SIGNAL',
-      `rpc=${rpcids} convs=${convs
-        .map((c) => c.convId)
-        .slice(0, 3)
-        .join(',')}`,
-    );
-    void deps.sendMessage({
-      type: 'NET_FLAGGED_CONVS',
-      convs,
-      rpcids,
-    });
   };
 
   function emitDebug(event: string, detail: string): void {
@@ -309,27 +235,11 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     }
   }
 
-  function triggerMaZiqcPollIfDue(timestamp: number): void {
-    if (timestamp - lastNetPollAt < MAZIQC_POLL_INTERVAL_MS) {
-      return;
-    }
-    lastNetPollAt = timestamp;
-    try {
-      deps.win.postMessage(
-        { source: 'agt-content', kind: 'poll-maziqc' },
-        deps.win.location.origin,
-      );
-    } catch {
-      void 0;
-    }
-  }
-
   async function processSidebarPatrol(): Promise<void> {
     if (isAutoTab || !settings.enabled || !settings.patrolEnabled) {
       return;
     }
     const timestamp = now();
-    triggerMaZiqcPollIfDue(timestamp);
     if (timestamp - lastSidebarScanAt < sidebarThrottleMs) {
       return;
     }
@@ -403,7 +313,6 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     deps.doc.addEventListener('input', markUserInteraction, { capture: true, passive: true });
     deps.doc.addEventListener('pointerdown', markUserInteraction, { capture: true, passive: true });
     deps.doc.addEventListener('visibilitychange', handleVisibilityChange);
-    deps.win.addEventListener('message', handleWindowMessage);
 
     observer = createScopedObserver(deps.doc, () => {
       void runCycle();
@@ -430,7 +339,6 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     deps.doc.removeEventListener('input', markUserInteraction, { capture: true });
     deps.doc.removeEventListener('pointerdown', markUserInteraction, { capture: true });
     deps.doc.removeEventListener('visibilitychange', handleVisibilityChange);
-    deps.win.removeEventListener('message', handleWindowMessage);
   }
 
   function updateSettings(next: ExtensionSettings): void {

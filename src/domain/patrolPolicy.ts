@@ -213,52 +213,6 @@ export function reconcileFlaggedConversations(
   };
 }
 
-export function reconcileNetworkFlaggedConversations(
-  params: Omit<ReconcileFlaggedParams, 'sidebarReady'>,
-): ReconcileFlaggedResult {
-  const { state, mutedFlags, convs, openConvIds, now } = params;
-  const pruned = pruneSessionState(state, now);
-  const autoTabConvIds = new Set(Object.values(pruned.autoTabs).map((tab) => tab.convId));
-
-  const eligibleCandidates = convs.filter(
-    (conv) =>
-      !openConvIds.has(conv.convId) &&
-      !autoTabConvIds.has(conv.convId) &&
-      pruned.recentOpened[conv.convId] === undefined &&
-      !isConversationMuted(mutedFlags, conv.convId, now),
-  );
-  const candidate = eligibleCandidates[0] ?? null;
-
-  const intervalSatisfied =
-    pruned.lastTabOpenedAt === 0 || now - pruned.lastTabOpenedAt >= TAB_OPEN_MIN_INTERVAL_MS;
-
-  if (candidate === null || !intervalSatisfied) {
-    return {
-      nextState: pruned,
-      toOpen: null,
-      throttled: candidate !== null && !intervalSatisfied,
-      hasMore: eligibleCandidates.length > 0 && !intervalSatisfied,
-    };
-  }
-
-  const updatedRecent = capTimestampMap(
-    { ...pruned.recentOpened, [candidate.convId]: now },
-    MAX_SESSION_MAP_ENTRIES,
-  );
-
-  return {
-    nextState: {
-      autoTabs: pruned.autoTabs,
-      latchedFlags: pruned.latchedFlags,
-      recentOpened: updatedRecent,
-      lastTabOpenedAt: now,
-    },
-    toOpen: candidate,
-    throttled: false,
-    hasMore: eligibleCandidates.length > 1,
-  };
-}
-
 export function createAutoTabState(tabId: number, convId: string, now: number): AutoTabState {
   return {
     tabId,

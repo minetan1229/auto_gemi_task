@@ -17,13 +17,6 @@ async function main() {
       outfile: join(distDir, 'content.js'),
     }),
     build({
-      entryPoints: [join(repoRoot, 'src', 'content', 'networkProbe.ts')],
-      bundle: true,
-      format: 'iife',
-      target: 'chrome120',
-      outfile: join(distDir, 'networkProbe.js'),
-    }),
-    build({
       entryPoints: [join(repoRoot, 'src', 'background', 'serviceWorker.ts')],
       bundle: true,
       format: 'esm',

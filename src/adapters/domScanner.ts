@@ -9,6 +9,11 @@ export const PRIMARY_CARD_SELECTOR =
 export const EXCLUDED_QUESTION_SELECTOR =
   'remy-question-card, spark-question-card, [data-test-id*="question-card"], .question-card, [role="radiogroup"]';
 
+const FALLBACK_CARD_SCOPE_SELECTOR =
+  'mat-dialog-container, [role="dialog"], [role="alertdialog"], [data-test-id*="confirm"], [data-test-id*="approval"], [data-test-id*="permission"], model-response, message-content';
+const FALLBACK_EXCLUDED_ANCESTOR_SELECTOR =
+  'bard-sidenav, side-navigation-content, conversations-list, rich-textarea, .ql-editor, header, nav, [role="menu"], [role="listbox"]';
+
 const IGNORED_BUTTON_CHILD_SELECTOR = 'mat-icon, gem-icon, [aria-hidden="true"]';
 const IGNORED_TITLE_CHILD_SELECTOR =
   'mat-icon, gem-icon, [aria-hidden="true"], remy-goal-status-badge, spark-goal-status-badge, [data-test-id="goal-status-badge"], button[aria-haspopup="menu"]';
@@ -40,6 +45,12 @@ const WAITING_TOKENS = new Set([
   'action-required',
   'pending',
   'paused',
+  'flag',
+  'outlined_flag',
+  'priority_high',
+  'notification_important',
+  'error',
+  'warning',
 ]);
 const MENU_ICON_TOKENS = new Set(['more_vert', 'more_horiz']);
 
@@ -173,6 +184,104 @@ function isHistoricalDisabledCard(card: Element, candidates: readonly ButtonCand
   return false;
 }
 
+function buildScannedCard(
+  card: Element,
+  resolvedWin: Window | null,
+  hiddenDocument: boolean,
+): ScannedCard | null {
+  if (
+    card.matches(EXCLUDED_QUESTION_SELECTOR) ||
+    card.closest(EXCLUDED_QUESTION_SELECTOR) !== null ||
+    card.querySelector(EXCLUDED_QUESTION_SELECTOR) !== null
+  ) {
+    return null;
+  }
+
+  const buttonNodes = card.querySelectorAll('button, [role="button"]');
+  const candidates: ButtonCandidate[] = [];
+  const elementMap = new Map<string, HTMLElement>();
+
+  let index = 0;
+  for (const btn of Array.from(buttonNodes)) {
+    const id = `btn-${index}`;
+    index += 1;
+    const htmlBtn = btn as HTMLElement;
+    const rawText = normalizeButtonText(btn);
+    const disabled = isButtonDisabled(btn);
+    const visible =
+      resolvedWin !== null ? isElementVisible(btn, resolvedWin, hiddenDocument) : true;
+    candidates.push({ id, rawText, disabled, visible });
+    elementMap.set(id, htmlBtn);
+  }
+
+  if (isHistoricalDisabledCard(card, candidates)) {
+    return null;
+  }
+
+  return {
+    card,
+    containerText: extractCardText(card),
+    candidates,
+    elementMap,
+  };
+}
+
+function scanFallbackConfirmationCards(
+  doc: Document,
+  resolvedWin: Window | null,
+  hiddenDocument: boolean,
+): ScannedCard[] {
+  const scopes = Array.from(doc.querySelectorAll(FALLBACK_CARD_SCOPE_SELECTOR));
+  const seenParents = new Set<Element>();
+  const results: ScannedCard[] = [];
+
+  for (const scope of scopes) {
+    if (
+      scope.closest(FALLBACK_EXCLUDED_ANCESTOR_SELECTOR) !== null ||
+      scope.closest(EXCLUDED_QUESTION_SELECTOR) !== null
+    ) {
+      continue;
+    }
+
+    const buttons = Array.from(scope.querySelectorAll('button, [role="button"]'));
+    for (const btn of buttons) {
+      const parent = btn.parentElement;
+      if (
+        parent === null ||
+        seenParents.has(parent) ||
+        parent.closest(FALLBACK_EXCLUDED_ANCESTOR_SELECTOR) !== null ||
+        parent.closest(EXCLUDED_QUESTION_SELECTOR) !== null
+      ) {
+        continue;
+      }
+      seenParents.add(parent);
+
+      const groupButtons = Array.from(parent.querySelectorAll('button, [role="button"]'));
+      if (groupButtons.length < 2 || groupButtons.length > 4) {
+        continue;
+      }
+
+      const scanned = buildScannedCard(parent, resolvedWin, hiddenDocument);
+      if (scanned === null) {
+        continue;
+      }
+      const activeTextButtons = scanned.candidates.filter(
+        (c) => !c.disabled && c.visible && c.rawText.length > 0,
+      );
+      if (activeTextButtons.length < 2) {
+        continue;
+      }
+      const containerText = extractCardText(scope);
+      results.push({
+        ...scanned,
+        containerText,
+      });
+    }
+  }
+
+  return results;
+}
+
 export function scanConfirmationCards(doc: Document, win?: Window): ScannedCard[] {
   const resolvedWin = win ?? doc.defaultView;
   const hiddenDocument = doc.hidden;
@@ -180,44 +289,17 @@ export function scanConfirmationCards(doc: Document, win?: Window): ScannedCard[
   const results: ScannedCard[] = [];
 
   for (const card of Array.from(cards)) {
-    if (
-      card.matches(EXCLUDED_QUESTION_SELECTOR) ||
-      card.closest(EXCLUDED_QUESTION_SELECTOR) !== null ||
-      card.querySelector(EXCLUDED_QUESTION_SELECTOR) !== null
-    ) {
-      continue;
+    const scanned = buildScannedCard(card, resolvedWin, hiddenDocument);
+    if (scanned !== null) {
+      results.push(scanned);
     }
-
-    const buttonNodes = card.querySelectorAll('button, [role="button"]');
-    const candidates: ButtonCandidate[] = [];
-    const elementMap = new Map<string, HTMLElement>();
-
-    let index = 0;
-    for (const btn of Array.from(buttonNodes)) {
-      const id = `btn-${index}`;
-      index += 1;
-      const htmlBtn = btn as HTMLElement;
-      const rawText = normalizeButtonText(btn);
-      const disabled = isButtonDisabled(btn);
-      const visible =
-        resolvedWin !== null ? isElementVisible(btn, resolvedWin, hiddenDocument) : true;
-      candidates.push({ id, rawText, disabled, visible });
-      elementMap.set(id, htmlBtn);
-    }
-
-    if (isHistoricalDisabledCard(card, candidates)) {
-      continue;
-    }
-
-    results.push({
-      card,
-      containerText: extractCardText(card),
-      candidates,
-      elementMap,
-    });
   }
 
-  return results;
+  if (results.length > 0) {
+    return results;
+  }
+
+  return scanFallbackConfirmationCards(doc, resolvedWin, hiddenDocument);
 }
 
 function extractTitleFromConversationItem(item: Element, anchor: Element | null): string {
@@ -418,6 +500,26 @@ function collectBadgesForConversationItem(item: Element): Element[] {
   return [];
 }
 
+function hasDirectWaitingFlagIcon(item: Element): boolean {
+  const icons = Array.from(item.querySelectorAll('gem-icon, mat-icon, [data-status]')).filter(
+    (icon) => icon.closest('button[aria-haspopup="menu"]') === null,
+  );
+  for (const icon of icons) {
+    const tokens = collectElementTokens(icon);
+    if (
+      hasAnyToken(tokens, SPINNING_TOKENS) ||
+      hasAnyToken(tokens, COMPLETED_TOKENS) ||
+      hasAnyToken(tokens, MENU_ICON_TOKENS)
+    ) {
+      continue;
+    }
+    if (hasAnyToken(tokens, WAITING_TOKENS)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isConversationItemRendered(item: Element): boolean {
   const hasAnchor =
     item.tagName.toUpperCase() === 'A'
@@ -466,7 +568,9 @@ export function scanSidebarFlaggedConvs(doc: Document, origin?: string): Sidebar
   for (const item of items) {
     const badges = collectBadgesForConversationItem(item);
     badgeCount += badges.length;
-    const isFlagged = badges.some((badge) => isBadgeWaitingForUser(badge));
+    const isFlagged =
+      badges.some((badge) => isBadgeWaitingForUser(badge)) ||
+      (badges.length === 0 && hasDirectWaitingFlagIcon(item));
     if (!isFlagged) {
       continue;
     }

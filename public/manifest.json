@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "description": "__MSG_extDescription__",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "default_locale": "en",
   "permissions": ["storage", "alarms", "notifications"],
   "host_permissions": ["https://gemini.google.com/*"],
@@ -27,12 +27,6 @@
     "type": "module"
   },
   "content_scripts": [
-    {
-      "matches": ["https://gemini.google.com/*"],
-      "js": ["networkProbe.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
     {
       "matches": ["https://gemini.google.com/*"],
       "js": ["content.js"],
