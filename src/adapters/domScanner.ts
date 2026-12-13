@@ -393,10 +393,11 @@ function isBadgeWaitingForUser(badge: Element): boolean {
   let hasWaitingIcon = false;
   for (const icon of icons) {
     const tokens = collectElementTokens(icon);
-    if (hasAnyToken(tokens, SPINNING_TOKENS) || hasAnyToken(tokens, COMPLETED_TOKENS)) {
-      return false;
-    }
-    if (hasAnyToken(tokens, MENU_ICON_TOKENS)) {
+    if (
+      hasAnyToken(tokens, SPINNING_TOKENS) ||
+      hasAnyToken(tokens, COMPLETED_TOKENS) ||
+      hasAnyToken(tokens, MENU_ICON_TOKENS)
+    ) {
       continue;
     }
     hasWaitingIcon = true;

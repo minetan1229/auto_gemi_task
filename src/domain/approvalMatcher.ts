@@ -142,10 +142,7 @@ export function matchApprovalButton(
     throw new Error('At least one LocaleRuleSet is required');
   }
 
-  if (
-    isBlocklisted(containerText, options.blocklist) ||
-    hasDestructiveVerb(normalizeText(containerText))
-  ) {
+  if (isBlocklisted(containerText, options.blocklist)) {
     return { matched: false, reason: 'blocklisted' };
   }
 

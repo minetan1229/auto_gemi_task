@@ -112,9 +112,9 @@ describe('audit regression fixes', () => {
     observer.disconnect();
   });
 
-  it('blocks cards whose containerText contains destructive verbs even with benign Allow button', () => {
-    const decision = matchApprovalButton(
-      'Delete all files in /workspace?',
+  it('allows benign Allow buttons regardless of containerText words unless user blocklisted, while still blocking destructive button labels', () => {
+    const allowed = matchApprovalButton(
+      'Delete temporary cache in /workspace?',
       [
         { id: 'deny', rawText: 'Cancel', disabled: false, visible: true },
         { id: 'allow', rawText: 'Allow', disabled: false, visible: true },
@@ -122,18 +122,29 @@ describe('audit regression fixes', () => {
       ALL_LOCALE_RULE_SETS,
       { allowFallback: true, blocklist: [], preferredLocale: 'en' },
     );
-    expect(decision).toEqual({ matched: false, reason: 'blocklisted' });
+    expect(allowed.matched).toBe(true);
 
-    const jaDecision = matchApprovalButton(
+    const blockedByUser = matchApprovalButton(
       'ワークスペースを初期化しますか？',
       [
         { id: 'deny', rawText: 'キャンセル', disabled: false, visible: true },
         { id: 'allow', rawText: '許可', disabled: false, visible: true },
       ],
       ALL_LOCALE_RULE_SETS,
-      { allowFallback: true, blocklist: [], preferredLocale: 'ja' },
+      { allowFallback: true, blocklist: ['初期化'], preferredLocale: 'ja' },
     );
-    expect(jaDecision).toEqual({ matched: false, reason: 'blocklisted' });
+    expect(blockedByUser).toEqual({ matched: false, reason: 'blocklisted' });
+
+    const destructiveButton = matchApprovalButton(
+      'Confirm action',
+      [
+        { id: 'deny', rawText: 'Cancel', disabled: false, visible: true },
+        { id: 'del', rawText: 'Delete', disabled: false, visible: true },
+      ],
+      ALL_LOCALE_RULE_SETS,
+      { allowFallback: true, blocklist: [], preferredLocale: 'en' },
+    );
+    expect(destructiveButton).toEqual({ matched: false, reason: 'no_allow_button' });
   });
 
   it('rejects Japanese 許可せず / 許可なし as deny instead of fallback_allow', () => {
@@ -281,7 +292,7 @@ describe('audit regression fixes', () => {
     expect(closeAfterIdle.shouldClose).toBe(true);
   });
 
-  it('returns false immediately from badge check when spinning/completed icon coexists with another icon', () => {
+  it('detects waiting icon inside multi-icon badge while still excluding top-level spinning/completed badges', () => {
     const { doc } = createDom(`
       <div data-test-id="conversation">
         <a href="/app/mixed1"><span class="conversation-title">Mixed icons</span></a>
@@ -290,10 +301,16 @@ describe('audit regression fixes', () => {
           <gem-icon class="badge-dot">circle</gem-icon>
         </remy-goal-status-badge>
       </div>
+      <div data-test-id="conversation">
+        <a href="/app/spin2"><span class="conversation-title">Top-level spinning</span></a>
+        <remy-goal-status-badge class="in-progress">
+          <gem-icon class="badge-dot">circle</gem-icon>
+        </remy-goal-status-badge>
+      </div>
     `);
     const result = scanSidebarFlaggedConvs(doc, 'https://gemini.google.com');
     expect(result.sidebarReady).toBe(true);
-    expect(result.convs).toEqual([]);
+    expect(result.convs.map((c) => c.convId)).toEqual(['mixed1']);
   });
 
   it('ignores reserved non-conversation app routes in extractConversationIdFromUrl', () => {
@@ -519,10 +536,22 @@ describe('audit regression fixes', () => {
         'Slet alle filer i mappen?',
         [
           { id: 'deny', rawText: 'Annuller', disabled: false, visible: true },
-          { id: 'allow', rawText: 'Tillad', disabled: false, visible: true },
+          { id: 'slet', rawText: 'Slet', disabled: false, visible: true },
         ],
         ALL_LOCALE_RULE_SETS,
         { allowFallback: true, blocklist: [], preferredLocale: 'da' },
+      ),
+    ).toEqual({ matched: false, reason: 'no_allow_button' });
+
+    expect(
+      matchApprovalButton(
+        'Slet alle filer i mappen?',
+        [
+          { id: 'deny', rawText: 'Annuller', disabled: false, visible: true },
+          { id: 'allow', rawText: 'Tillad', disabled: false, visible: true },
+        ],
+        ALL_LOCALE_RULE_SETS,
+        { allowFallback: true, blocklist: ['slet'], preferredLocale: 'da' },
       ),
     ).toEqual({ matched: false, reason: 'blocklisted' });
   });
