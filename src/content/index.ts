@@ -53,6 +53,7 @@ interface FlaggedConvsResponse {
 
 const DEFAULT_SIDEBAR_THROTTLE_MS = 1_500;
 const DEFAULT_TICK_INTERVAL_MS = 1_500;
+const ACCOUNT_PREFIX_RE = /^(\/u\/\d+)(?:\/|$)/;
 
 function buildFlagSignature(convIds: readonly string[], sidebarReady: boolean): string {
   const sorted = [...convIds].sort();
@@ -92,6 +93,49 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     if (running) {
       void runCycle();
     }
+  };
+
+  const handleWindowMessage = (event: MessageEvent): void => {
+    if (
+      !running ||
+      isAutoTab ||
+      !settings.enabled ||
+      !settings.patrolEnabled ||
+      event.source !== deps.win ||
+      event.origin !== deps.win.location.origin
+    ) {
+      return;
+    }
+    const payload = event.data as { source?: unknown; convIds?: unknown; rpcids?: unknown } | null;
+    if (!payload || payload.source !== 'agt-net-probe' || !Array.isArray(payload.convIds)) {
+      return;
+    }
+    const activeConvId = currentConvId();
+    const prefixMatch = ACCOUNT_PREFIX_RE.exec(deps.win.location.pathname);
+    const accountPrefix = prefixMatch?.[1] ?? '';
+    const convs = payload.convIds
+      .filter((id): id is string => typeof id === 'string' && id.length > 0 && id !== activeConvId)
+      .map((convId) => ({
+        convId,
+        url: `${deps.win.location.origin}${accountPrefix}/app/${convId}`,
+        title: convId,
+      }));
+    if (convs.length === 0) {
+      return;
+    }
+    const rpcids = typeof payload.rpcids === 'string' ? payload.rpcids : '';
+    emitDebug(
+      'NET_SIGNAL',
+      `rpc=${rpcids} convs=${convs
+        .map((c) => c.convId)
+        .slice(0, 3)
+        .join(',')}`,
+    );
+    void deps.sendMessage({
+      type: 'NET_FLAGGED_CONVS',
+      convs,
+      rpcids,
+    });
   };
 
   function emitDebug(event: string, detail: string): void {
@@ -310,6 +354,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     deps.doc.addEventListener('input', markUserInteraction, { capture: true, passive: true });
     deps.doc.addEventListener('pointerdown', markUserInteraction, { capture: true, passive: true });
     deps.doc.addEventListener('visibilitychange', handleVisibilityChange);
+    deps.win.addEventListener('message', handleWindowMessage);
 
     observer = createScopedObserver(deps.doc, () => {
       void runCycle();
@@ -336,6 +381,7 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     deps.doc.removeEventListener('input', markUserInteraction, { capture: true });
     deps.doc.removeEventListener('pointerdown', markUserInteraction, { capture: true });
     deps.doc.removeEventListener('visibilitychange', handleVisibilityChange);
+    deps.win.removeEventListener('message', handleWindowMessage);
   }
 
   function updateSettings(next: ExtensionSettings): void {

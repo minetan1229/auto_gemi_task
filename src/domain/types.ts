@@ -149,6 +149,11 @@ export type RuntimeMessage =
       readonly sidebarReady: boolean;
     }
   | {
+      readonly type: 'NET_FLAGGED_CONVS';
+      readonly convs: readonly FlaggedConversation[];
+      readonly rpcids?: string;
+    }
+  | {
       readonly type: 'HEARTBEAT_STATUS';
       readonly convId: string;
       readonly domReady: boolean;
