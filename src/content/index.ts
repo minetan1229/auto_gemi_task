@@ -96,34 +96,62 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
   };
 
   const handleWindowMessage = (event: MessageEvent): void => {
+    if (!running || event.source !== deps.win || event.origin !== deps.win.location.origin) {
+      return;
+    }
+    const payload = event.data as {
+      source?: unknown;
+      kind?: unknown;
+      convIds?: unknown;
+      titles?: unknown;
+      rpcids?: unknown;
+      frameCount?: unknown;
+      convCount?: unknown;
+      matchedCount?: unknown;
+    } | null;
+    if (!payload || payload.source !== 'agt-net-probe') {
+      return;
+    }
+
+    const rpcids = typeof payload.rpcids === 'string' ? payload.rpcids : '';
+    if (payload.kind === 'telemetry') {
+      const frames = typeof payload.frameCount === 'number' ? payload.frameCount : 0;
+      const convs = typeof payload.convCount === 'number' ? payload.convCount : 0;
+      const matched = typeof payload.matchedCount === 'number' ? payload.matchedCount : 0;
+      emitDebug('NET_RPC', `rpc=${rpcids} frames=${frames} convs=${convs} matched=${matched}`);
+      return;
+    }
+
     if (
-      !running ||
       isAutoTab ||
       !settings.enabled ||
       !settings.patrolEnabled ||
-      event.source !== deps.win ||
-      event.origin !== deps.win.location.origin
+      !Array.isArray(payload.convIds)
     ) {
-      return;
-    }
-    const payload = event.data as { source?: unknown; convIds?: unknown; rpcids?: unknown } | null;
-    if (!payload || payload.source !== 'agt-net-probe' || !Array.isArray(payload.convIds)) {
       return;
     }
     const activeConvId = currentConvId();
     const prefixMatch = ACCOUNT_PREFIX_RE.exec(deps.win.location.pathname);
     const accountPrefix = prefixMatch?.[1] ?? '';
+    const titleMap =
+      payload.titles && typeof payload.titles === 'object'
+        ? (payload.titles as Record<string, unknown>)
+        : null;
     const convs = payload.convIds
       .filter((id): id is string => typeof id === 'string' && id.length > 0 && id !== activeConvId)
-      .map((convId) => ({
-        convId,
-        url: `${deps.win.location.origin}${accountPrefix}/app/${convId}`,
-        title: convId,
-      }));
+      .map((convId) => {
+        const rawTitle = titleMap?.[convId];
+        const title =
+          typeof rawTitle === 'string' && rawTitle.trim().length > 0 ? rawTitle.trim() : convId;
+        return {
+          convId,
+          url: `${deps.win.location.origin}${accountPrefix}/app/${convId}`,
+          title,
+        };
+      });
     if (convs.length === 0) {
       return;
     }
-    const rpcids = typeof payload.rpcids === 'string' ? payload.rpcids : '';
     emitDebug(
       'NET_SIGNAL',
       `rpc=${rpcids} convs=${convs
@@ -297,7 +325,10 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
       return;
     }
     lastFlagSignature = signature;
-    emitDebug('PATROL_DELTA', `ready=${scanned.sidebarReady} flagged=${scanned.convs.length}`);
+    emitDebug(
+      'PATROL_DELTA',
+      `ready=${scanned.sidebarReady} items=${scanned.itemCount ?? 0} badges=${scanned.badgeCount ?? 0} flagged=${scanned.convs.length}`,
+    );
     const response = (await deps.sendMessage({
       type: 'FLAGGED_CONVS',
       convs: scanned.convs,

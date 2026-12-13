@@ -13,7 +13,8 @@ const IGNORED_BUTTON_CHILD_SELECTOR = 'mat-icon, gem-icon, [aria-hidden="true"]'
 const IGNORED_TITLE_CHILD_SELECTOR =
   'mat-icon, gem-icon, [aria-hidden="true"], remy-goal-status-badge, spark-goal-status-badge, [data-test-id="goal-status-badge"], button[aria-haspopup="menu"]';
 const CHAT_CONTAINER_SELECTOR = 'chat-window, .conversation-container';
-const SIDEBAR_CONTAINER_SELECTOR = 'bard-sidenav, side-navigation-content, conversations-list';
+const SIDEBAR_CONTAINER_SELECTOR =
+  'bard-sidenav, side-navigation-content, conversations-list, [data-test-id="all-conversations"]';
 const BADGE_SELECTOR =
   'remy-goal-status-badge, spark-goal-status-badge, [data-test-id="goal-status-badge"]';
 const IGNORED_MUTATION_ANCESTOR_SELECTOR = 'rich-textarea, .ql-editor';
@@ -52,6 +53,9 @@ export interface ScannedCard {
 export interface SidebarScanResult {
   readonly sidebarReady: boolean;
   readonly convs: FlaggedConversation[];
+  readonly itemCount?: number;
+  readonly renderedCount?: number;
+  readonly badgeCount?: number;
 }
 
 export interface ScopedObserverHandle {
@@ -155,6 +159,20 @@ export function isElementVisible(el: Element, win: Window, hiddenDocument: boole
   return true;
 }
 
+function isHistoricalDisabledCard(card: Element, candidates: readonly ButtonCandidate[]): boolean {
+  if (
+    card.hasAttribute('disabled') ||
+    card.getAttribute('aria-disabled') === 'true' ||
+    card.closest('[inert]') !== null
+  ) {
+    return true;
+  }
+  if (candidates.length > 0 && candidates.every((c) => c.disabled)) {
+    return true;
+  }
+  return false;
+}
+
 export function scanConfirmationCards(doc: Document, win?: Window): ScannedCard[] {
   const resolvedWin = win ?? doc.defaultView;
   const hiddenDocument = doc.hidden;
@@ -185,6 +203,10 @@ export function scanConfirmationCards(doc: Document, win?: Window): ScannedCard[
         resolvedWin !== null ? isElementVisible(btn, resolvedWin, hiddenDocument) : true;
       candidates.push({ id, rawText, disabled, visible });
       elementMap.set(id, htmlBtn);
+    }
+
+    if (isHistoricalDisabledCard(card, candidates)) {
+      continue;
     }
 
     results.push({
@@ -416,7 +438,7 @@ export function scanSidebarFlaggedConvs(doc: Document, origin?: string): Sidebar
 
   const items = Array.from(doc.querySelectorAll('[data-test-id="conversation"]'));
   if (items.length === 0) {
-    return { sidebarReady: false, convs: [] };
+    return { sidebarReady: false, convs: [], itemCount: 0, renderedCount: 0, badgeCount: 0 };
   }
 
   let renderedCount = 0;
@@ -427,14 +449,22 @@ export function scanSidebarFlaggedConvs(doc: Document, origin?: string): Sidebar
   }
 
   if (renderedCount === 0) {
-    return { sidebarReady: false, convs: [] };
+    return {
+      sidebarReady: false,
+      convs: [],
+      itemCount: items.length,
+      renderedCount: 0,
+      badgeCount: 0,
+    };
   }
 
   const convs: FlaggedConversation[] = [];
   const seenIds = new Set<string>();
+  let badgeCount = 0;
 
   for (const item of items) {
     const badges = collectBadgesForConversationItem(item);
+    badgeCount += badges.length;
     const isFlagged = badges.some((badge) => isBadgeWaitingForUser(badge));
     if (!isFlagged) {
       continue;
@@ -448,7 +478,13 @@ export function scanSidebarFlaggedConvs(doc: Document, origin?: string): Sidebar
     convs.push(info);
   }
 
-  return { sidebarReady: true, convs };
+  return {
+    sidebarReady: true,
+    convs,
+    itemCount: items.length,
+    renderedCount,
+    badgeCount,
+  };
 }
 
 function isIgnoredMutationTarget(target: Node): boolean {

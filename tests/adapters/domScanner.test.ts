@@ -216,12 +216,18 @@ describe('scanSidebarFlaggedConvs', () => {
     expect(scanSidebarFlaggedConvs(emptyDom.window.document, GEMINI_ORIGIN)).toEqual({
       sidebarReady: false,
       convs: [],
+      itemCount: 0,
+      renderedCount: 0,
+      badgeCount: 0,
     });
 
     const unrenderedDom = createDom('<div data-test-id="conversation"><span>Loading</span></div>');
     expect(scanSidebarFlaggedConvs(unrenderedDom.window.document, GEMINI_ORIGIN)).toEqual({
       sidebarReady: false,
       convs: [],
+      itemCount: 1,
+      renderedCount: 0,
+      badgeCount: 0,
     });
   });
 
