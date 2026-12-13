@@ -1,4 +1,4 @@
-export type SupportedLocale = 'en' | 'ja' | 'zh' | 'ko' | 'es' | 'fr' | 'de';
+export type SupportedLocale = 'en' | 'ja' | 'zh' | 'ko' | 'es' | 'fr' | 'de' | 'da';
 
 export type UiLocale = 'en' | 'ja' | 'zh_CN' | 'zh_TW' | 'ko' | 'es' | 'fr' | 'de';
 

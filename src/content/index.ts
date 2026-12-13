@@ -9,7 +9,11 @@ import { createGeneratingTracker, isChatDomReady } from '../adapters/heartbeat';
 import { sanitizeSettings } from '../adapters/storageAdapter';
 import { tryFlushStuckInput } from '../adapters/stuckInputFlusher';
 import { matchApprovalButton } from '../domain/approvalMatcher';
-import { getOrderedLocaleRuleSets, resolveLocaleFromLang } from '../domain/locales/index';
+import {
+  ALL_LOCALE_RULE_SETS,
+  getOrderedLocaleRuleSets,
+  resolveLocaleFromLang,
+} from '../domain/locales/index';
 import { extractConversationIdFromUrl } from '../domain/patrolPolicy';
 import {
   DEFAULT_SETTINGS,
@@ -141,11 +145,26 @@ export function createContentRuntime(deps: ContentRuntimeDeps): ContentRuntimeCo
     let anyMatched = false;
 
     for (const scanned of scannedCards) {
-      const decision = matchApprovalButton(scanned.containerText, scanned.candidates, ruleSets, {
+      let decision = matchApprovalButton(scanned.containerText, scanned.candidates, ruleSets, {
         allowFallback: settings.allowFallback,
         blocklist: settings.blocklist,
         preferredLocale,
       });
+      if (
+        !decision.matched &&
+        decision.reason === 'no_deny_guard' &&
+        preferredLocale !== undefined
+      ) {
+        decision = matchApprovalButton(
+          scanned.containerText,
+          scanned.candidates,
+          ALL_LOCALE_RULE_SETS,
+          {
+            allowFallback: settings.allowFallback,
+            blocklist: settings.blocklist,
+          },
+        );
+      }
       if (!decision.matched) {
         emitDebug('CARD_SKIP', `conv=${currentConvId()} reason=${decision.reason}`);
         continue;

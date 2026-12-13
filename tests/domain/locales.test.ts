@@ -13,9 +13,18 @@ function matchesAny(patterns: readonly RegExp[], text: string): boolean {
 }
 
 describe('domain/locales registry and helpers', () => {
-  const expectedLocales: readonly SupportedLocale[] = ['en', 'ja', 'zh', 'ko', 'es', 'fr', 'de'];
+  const expectedLocales: readonly SupportedLocale[] = [
+    'en',
+    'ja',
+    'zh',
+    'ko',
+    'es',
+    'fr',
+    'de',
+    'da',
+  ];
 
-  it('registers all 7 supported locale rule sets without duplicates', () => {
+  it('registers all 8 supported locale rule sets without duplicates', () => {
     const locales = ALL_LOCALE_RULE_SETS.map((ruleSet) => ruleSet.locale);
     expect(locales).toHaveLength(expectedLocales.length);
     expect(new Set(locales)).toEqual(new Set(expectedLocales));

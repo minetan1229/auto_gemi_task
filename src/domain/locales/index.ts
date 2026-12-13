@@ -1,4 +1,5 @@
 import type { LocaleRuleSet, SupportedLocale } from '../types';
+import { DA_LOCALE_RULES } from './da';
 import { DE_LOCALE_RULES } from './de';
 import { EN_LOCALE_RULES } from './en';
 import { ES_LOCALE_RULES } from './es';
@@ -15,6 +16,7 @@ export const LOCALE_RULE_MAP: Readonly<Record<SupportedLocale, LocaleRuleSet>> =
   es: ES_LOCALE_RULES,
   fr: FR_LOCALE_RULES,
   de: DE_LOCALE_RULES,
+  da: DA_LOCALE_RULES,
 };
 
 export const ALL_LOCALE_RULE_SETS: readonly LocaleRuleSet[] = [
@@ -25,6 +27,7 @@ export const ALL_LOCALE_RULE_SETS: readonly LocaleRuleSet[] = [
   ES_LOCALE_RULES,
   FR_LOCALE_RULES,
   DE_LOCALE_RULES,
+  DA_LOCALE_RULES,
 ];
 
 function isSupportedLocale(value: string): value is SupportedLocale {

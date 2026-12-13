@@ -476,4 +476,113 @@ describe('audit regression fixes', () => {
     expect(sendPingToTab).toHaveBeenCalledWith(10);
     expect(sendPingToTab).toHaveBeenCalledWith(11);
   });
+
+  it('matches Danish Tillad / Tillad altid with Tillad ikke / Afvis / Annuller and blocks Slet', () => {
+    expect(
+      matchApprovalButton(
+        'Vil du tillade dette værktøj?',
+        [
+          { id: 'deny', rawText: 'Tillad ikke', disabled: false, visible: true },
+          { id: 'allow', rawText: 'Tillad', disabled: false, visible: true },
+        ],
+        ALL_LOCALE_RULE_SETS,
+        { allowFallback: true, blocklist: [], preferredLocale: 'da' },
+      ),
+    ).toEqual({
+      matched: true,
+      candidateId: 'allow',
+      actionType: 'fallback_allow',
+      matchedLocale: 'da',
+      normalizedText: 'Tillad',
+    });
+
+    expect(
+      matchApprovalButton(
+        'Vil du tillade dette værktøj?',
+        [
+          { id: 'deny', rawText: 'Afvis', disabled: false, visible: true },
+          { id: 'always', rawText: 'Tillad altid', disabled: false, visible: true },
+        ],
+        ALL_LOCALE_RULE_SETS,
+        { allowFallback: false, blocklist: [], preferredLocale: 'da' },
+      ),
+    ).toEqual({
+      matched: true,
+      candidateId: 'always',
+      actionType: 'always_allow',
+      matchedLocale: 'da',
+      normalizedText: 'Tillad altid',
+    });
+
+    expect(
+      matchApprovalButton(
+        'Slet alle filer i mappen?',
+        [
+          { id: 'deny', rawText: 'Annuller', disabled: false, visible: true },
+          { id: 'allow', rawText: 'Tillad', disabled: false, visible: true },
+        ],
+        ALL_LOCALE_RULE_SETS,
+        { allowFallback: true, blocklist: [], preferredLocale: 'da' },
+      ),
+    ).toEqual({ matched: false, reason: 'blocklisted' });
+  });
+
+  it('clicks Danish Tillad even when html lang attribute is mismatched (e.g. lang="ja")', async () => {
+    const { doc, win } = createDom(`
+      <html lang="ja">
+        <body>
+          <chat-window>
+            <remy-confirmation-card>
+              <div data-test-id="header">Kør værktøj?</div>
+              <button id="deny">Annuller</button>
+              <button id="allow">Tillad</button>
+            </remy-confirmation-card>
+          </chat-window>
+        </body>
+      </html>
+    `);
+    Object.defineProperty(doc, 'hidden', { value: true, configurable: true });
+    const allowBtn = doc.getElementById('allow') as HTMLButtonElement;
+    const clickSpy = vi.fn();
+    allowBtn.addEventListener('click', clickSpy);
+
+    const runtime = createContentRuntime({
+      doc,
+      win,
+      now: () => 10_000,
+      tickIntervalMs: 60_000,
+      getSettings: async () => DEFAULT_SETTINGS,
+      sendMessage: async (msg) =>
+        msg.type === 'IS_AUTO_TAB' ? { isAutoTab: true, convId: 'conv123' } : undefined,
+    });
+
+    await runtime.start();
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    runtime.stop();
+  });
+
+  it('detects sidebar flagged conversations using jslog IDs without anchor href and preserves /u/N prefix', () => {
+    const { doc } = createDom(
+      `
+      <bard-sidenav>
+        <div class="row">
+          <div data-test-id="conversation" jslog='186014;track:generic_click;BardVeMetadataKey:[["c_9f8e7d6c5b4a"]]'>
+            <span class="conversation-title">Background build</span>
+          </div>
+          <remy-goal-status-badge><svg class="attention-icon"></svg></remy-goal-status-badge>
+        </div>
+      </bard-sidenav>
+      `,
+      'https://gemini.google.com/u/2/app/current123',
+    );
+    const result = scanSidebarFlaggedConvs(doc, 'https://gemini.google.com');
+    expect(result.sidebarReady).toBe(true);
+    expect(result.convs).toEqual([
+      {
+        convId: '9f8e7d6c5b4a',
+        url: 'https://gemini.google.com/u/2/app/9f8e7d6c5b4a',
+        title: 'Background build',
+      },
+    ]);
+  });
 });

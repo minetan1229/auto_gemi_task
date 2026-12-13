@@ -11,11 +11,15 @@ export const EXCLUDED_QUESTION_SELECTOR =
 
 const IGNORED_BUTTON_CHILD_SELECTOR = 'mat-icon, gem-icon, [aria-hidden="true"]';
 const IGNORED_TITLE_CHILD_SELECTOR =
-  'mat-icon, gem-icon, [aria-hidden="true"], remy-goal-status-badge, button[aria-haspopup="menu"]';
+  'mat-icon, gem-icon, [aria-hidden="true"], remy-goal-status-badge, spark-goal-status-badge, [data-test-id="goal-status-badge"], button[aria-haspopup="menu"]';
 const CHAT_CONTAINER_SELECTOR = 'chat-window, .conversation-container';
 const SIDEBAR_CONTAINER_SELECTOR = 'bard-sidenav, side-navigation-content, conversations-list';
+const BADGE_SELECTOR =
+  'remy-goal-status-badge, spark-goal-status-badge, [data-test-id="goal-status-badge"]';
 const IGNORED_MUTATION_ANCESTOR_SELECTOR = 'rich-textarea, .ql-editor';
 const CONVERSATION_PATH_RE = /^(?:\/u\/\d+)?\/(?:app|spark)\/([^/]+)(?:\/|$)/;
+const ACCOUNT_PREFIX_RE = /^(\/u\/\d+)(?:\/|$)/;
+const JSLOG_CONV_ID_RE = /["']c_([a-zA-Z0-9_-]{6,})["']|\bc_([0-9a-f]{8,})\b/i;
 const DEFAULT_ORIGIN = 'https://gemini.google.com';
 
 const SPINNING_TOKENS = new Set(['in-progress', 'spinning', 'loading', 'progress_activity']);
@@ -28,6 +32,13 @@ const COMPLETED_TOKENS = new Set([
   'check_circle',
   'check_circle_outline',
   'task_alt',
+]);
+const WAITING_TOKENS = new Set([
+  'waiting',
+  'needs-attention',
+  'action-required',
+  'pending',
+  'paused',
 ]);
 const MENU_ICON_TOKENS = new Set(['more_vert', 'more_horiz']);
 
@@ -213,7 +224,42 @@ function extractConvIdFromParsedUrl(parsed: URL, origin: string): string | null 
   return normalized.length > 0 ? normalized : null;
 }
 
-export function extractConversationInfo(item: Element, origin: string): FlaggedConversation | null {
+function extractConvIdFromJslog(el: Element): string | null {
+  const direct = el.getAttribute('jslog');
+  if (direct) {
+    const match = JSLOG_CONV_ID_RE.exec(direct);
+    const id = match?.[1] ?? match?.[2];
+    if (id) {
+      return id;
+    }
+  }
+  const childWithJslog = el.querySelector('[jslog]');
+  if (childWithJslog) {
+    const raw = childWithJslog.getAttribute('jslog');
+    if (raw) {
+      const match = JSLOG_CONV_ID_RE.exec(raw);
+      const id = match?.[1] ?? match?.[2];
+      if (id) {
+        return id;
+      }
+    }
+  }
+  return null;
+}
+
+function resolveAccountPrefix(pathname: string | undefined): string {
+  if (!pathname) {
+    return '';
+  }
+  const match = ACCOUNT_PREFIX_RE.exec(pathname);
+  return match?.[1] ?? '';
+}
+
+export function extractConversationInfo(
+  item: Element,
+  origin: string,
+  accountPrefix = '',
+): FlaggedConversation | null {
   const anchor = item.tagName.toUpperCase() === 'A' ? item : item.querySelector('a[href]');
   const href = anchor?.getAttribute('href')?.trim() ?? '';
   const rawDataId =
@@ -221,6 +267,8 @@ export function extractConversationInfo(item: Element, origin: string): FlaggedC
     anchor?.getAttribute('data-conversation-id') ??
     null;
   const dataConvId = rawDataId !== null ? rawDataId.replace(/^c_/, '').trim() : '';
+  const jslogConvId = extractConvIdFromJslog(item) ?? '';
+  const fallbackConvId = dataConvId || jslogConvId;
 
   if (href.length > 0) {
     let parsed: URL;
@@ -233,7 +281,7 @@ export function extractConversationInfo(item: Element, origin: string): FlaggedC
       return null;
     }
     const urlConvId = extractConvIdFromParsedUrl(parsed, origin);
-    const convId = urlConvId ?? (dataConvId.length > 0 ? dataConvId : null);
+    const convId = urlConvId ?? (fallbackConvId.length > 0 ? fallbackConvId : null);
     if (convId === null) {
       return null;
     }
@@ -245,13 +293,13 @@ export function extractConversationInfo(item: Element, origin: string): FlaggedC
     };
   }
 
-  if (dataConvId.length === 0) {
+  if (fallbackConvId.length === 0) {
     return null;
   }
 
   let fallbackUrl: URL;
   try {
-    fallbackUrl = new URL(`/app/${dataConvId}`, origin);
+    fallbackUrl = new URL(`${accountPrefix}/app/${fallbackConvId}`, origin);
   } catch {
     return null;
   }
@@ -260,7 +308,7 @@ export function extractConversationInfo(item: Element, origin: string): FlaggedC
   }
 
   return {
-    convId: dataConvId,
+    convId: fallbackConvId,
     url: fallbackUrl.href,
     title: extractTitleFromConversationItem(item, anchor),
   };
@@ -278,6 +326,10 @@ function collectElementTokens(el: Element): string[] {
   const matIconName = el.getAttribute('data-mat-icon-name');
   if (matIconName) {
     tokens.push(matIconName.trim().toLowerCase());
+  }
+  const dataStatus = el.getAttribute('data-status');
+  if (dataStatus) {
+    tokens.push(dataStatus.trim().toLowerCase());
   }
   const text = normalizeText(el.textContent ?? '').toLowerCase();
   if (text.length > 0) {
@@ -300,16 +352,20 @@ function hasAnyToken(tokens: readonly string[], set: ReadonlySet<string>): boole
 }
 
 function isBadgeWaitingForUser(badge: Element): boolean {
-  const badgeClasses = Array.from(badge.classList).map((cls) => cls.toLowerCase());
-  if (hasAnyToken(badgeClasses, SPINNING_TOKENS) || hasAnyToken(badgeClasses, COMPLETED_TOKENS)) {
+  const badgeTokens = Array.from(badge.classList).map((cls) => cls.toLowerCase());
+  const dataStatus = badge.getAttribute('data-status')?.trim().toLowerCase();
+  if (dataStatus) {
+    badgeTokens.push(dataStatus);
+  }
+  if (hasAnyToken(badgeTokens, SPINNING_TOKENS) || hasAnyToken(badgeTokens, COMPLETED_TOKENS)) {
     return false;
   }
 
-  const icons = Array.from(badge.querySelectorAll('gem-icon, mat-icon')).filter(
+  const icons = Array.from(badge.querySelectorAll('gem-icon, mat-icon, svg')).filter(
     (icon) => icon.closest('button[aria-haspopup="menu"]') === null,
   );
   if (icons.length === 0) {
-    return false;
+    return hasAnyToken(badgeTokens, WAITING_TOKENS);
   }
 
   let hasWaitingIcon = false;
@@ -327,9 +383,36 @@ function isBadgeWaitingForUser(badge: Element): boolean {
   return hasWaitingIcon;
 }
 
+function collectBadgesForConversationItem(item: Element): Element[] {
+  const inside = Array.from(item.querySelectorAll(BADGE_SELECTOR));
+  if (inside.length > 0) {
+    return inside;
+  }
+  const parent = item.parentElement;
+  if (parent !== null && parent.querySelectorAll('[data-test-id="conversation"]').length === 1) {
+    return Array.from(parent.querySelectorAll(BADGE_SELECTOR));
+  }
+  return [];
+}
+
+function isConversationItemRendered(item: Element): boolean {
+  const hasAnchor =
+    item.tagName.toUpperCase() === 'A'
+      ? item.hasAttribute('href')
+      : item.querySelector('a[href]') !== null;
+  if (hasAnchor) {
+    return true;
+  }
+  if (item.hasAttribute('data-conversation-id')) {
+    return true;
+  }
+  return extractConvIdFromJslog(item) !== null;
+}
+
 export function scanSidebarFlaggedConvs(doc: Document, origin?: string): SidebarScanResult {
   const docOrigin = doc.defaultView?.location?.origin;
   const resolvedOrigin = origin ?? (docOrigin && docOrigin !== 'null' ? docOrigin : DEFAULT_ORIGIN);
+  const accountPrefix = resolveAccountPrefix(doc.defaultView?.location?.pathname);
 
   const items = Array.from(doc.querySelectorAll('[data-test-id="conversation"]'));
   if (items.length === 0) {
@@ -338,11 +421,7 @@ export function scanSidebarFlaggedConvs(doc: Document, origin?: string): Sidebar
 
   let renderedCount = 0;
   for (const item of items) {
-    const hasAnchor =
-      item.tagName.toUpperCase() === 'A'
-        ? item.hasAttribute('href')
-        : item.querySelector('a[href]') !== null;
-    if (hasAnchor) {
+    if (isConversationItemRendered(item)) {
       renderedCount += 1;
     }
   }
@@ -355,13 +434,13 @@ export function scanSidebarFlaggedConvs(doc: Document, origin?: string): Sidebar
   const seenIds = new Set<string>();
 
   for (const item of items) {
-    const badges = Array.from(item.querySelectorAll('remy-goal-status-badge'));
+    const badges = collectBadgesForConversationItem(item);
     const isFlagged = badges.some((badge) => isBadgeWaitingForUser(badge));
     if (!isFlagged) {
       continue;
     }
 
-    const info = extractConversationInfo(item, resolvedOrigin);
+    const info = extractConversationInfo(item, resolvedOrigin, accountPrefix);
     if (info === null || isEmptyTaskTitle(info.title) || seenIds.has(info.convId)) {
       continue;
     }
@@ -417,11 +496,27 @@ export function createScopedObserver(
     }
   });
 
-  const scopedOptions: MutationObserverInit = {
+  const chatOptions: MutationObserverInit = {
     childList: true,
     subtree: true,
     attributes: true,
     attributeFilter: ['disabled', 'aria-disabled', 'inert', 'aria-busy'],
+  };
+
+  const sidebarOptions: MutationObserverInit = {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: [
+      'disabled',
+      'aria-disabled',
+      'inert',
+      'aria-busy',
+      'class',
+      'fonticon',
+      'data-mat-icon-name',
+      'data-status',
+    ],
   };
 
   let rootObserver: MutationObserver | null = null;
@@ -460,10 +555,10 @@ export function createScopedObserver(
       attachedChatEl = chatEl;
       attachedSidebarEl = sidebarEl;
       if (attachedChatEl !== null) {
-        scopedObserver.observe(attachedChatEl, scopedOptions);
+        scopedObserver.observe(attachedChatEl, chatOptions);
       }
       if (attachedSidebarEl !== null && attachedSidebarEl !== attachedChatEl) {
-        scopedObserver.observe(attachedSidebarEl, scopedOptions);
+        scopedObserver.observe(attachedSidebarEl, sidebarOptions);
       }
     }
 
